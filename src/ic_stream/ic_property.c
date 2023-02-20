@@ -1,0 +1,624 @@
+// 本单元
+#include "ic_property.h"
+#include "ic_common.h"
+
+// 其他模块
+#include "urpc_api.h"
+#include "rpc_client.h"
+
+// log模块
+#include "venus_log.h"
+
+// 平台
+#include "lsf_os_port_internal.h"
+// #include "FreeRTOS.h"
+// #include "task.h"
+// #include "semphr.h"
+// #include "queue.h"
+
+#include <cmsis_gcc.h>
+
+// 标准库
+#include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+// 外部定义 ------------------------------------------------
+
+// 核间属性 自定义项目表. 类的全部对象, 索引分派rpc用.
+// extern struct lsf_property_config lsf_property_config_table[];
+
+// 核间属性 自定义项目表
+// extern struct lsf_property_config lsf_property_config_table[10];
+// #include "lsf_property_definition.impl"
+
+// \------------------------------------------------------------
+// 对象实例定义
+
+// 不存在对象的核间共享部分
+
+// \------------------------------------------------------------
+
+// \------------------------------------------------------------
+// 类静态数据和类静态方法
+// rpc分发 由类方法完成, 分发给对象实例property
+// TODO: 与远程通信相关的操作似乎可以抽出在通信基类?
+
+// // 类初始化计数
+// static bool _ICProperty_class_isInited = false;
+// static int _ICProperty_class_init(void);
+
+static void _LsfProperty_err_handle(urpc_frame* frame);
+
+static void _LsfProperty_dummy_handler(urpc_frame* frame);
+
+// property->set 的async response handler, ap->cp再ap<-cp时.
+static void _LsfPropertyService_Set_Async_Responser(urpc_frame *frame);
+
+static void _LsfPropertyService_Get_Async_Responser(urpc_frame * frame);
+
+// 类共享对象. rpc handler注册结构
+// TODO: 需要 同步? dummy_handles_property[]
+static urpc_handle _rpc_client_property_handles[] = {
+        {_LsfProperty_err_handle,
+            URPC_FLAG_RESPONSE | URPC_FLAG_ASYNC, URPC_DESC("prop_e")},
+
+        {_LsfProperty_dummy_handler,
+            URPC_FLAG_ASYNC | URPC_FLAG_RESPONSE, URPC_DESC("prop_1")},
+
+        {_LsfPropertyService_Set_Async_Responser,
+            URPC_FLAG_ASYNC | URPC_FLAG_RESPONSE, URPC_DESC("prop_2")},
+
+        {_LsfPropertyService_Get_Async_Responser,
+            URPC_FLAG_ASYNC | URPC_FLAG_RESPONSE, URPC_DESC("prop_3")},
+};
+
+// 属性服务 ------------------------------------------------
+
+// 根据group数量, 分配管理表
+typedef struct tagLsfPropertyGroup {
+    // 本组property
+    LsfPropertyItem *property_items;
+
+    int count;
+
+    // 本group是否已被export
+    // bool group_exported;
+} LsfPropertyGroup;
+
+// 改名: LSF_PROPERTY_GROUP_COUNT -> +config
+static LsfPropertyGroup s_property_groups[LSF_PROPERTY_GROUP_COUNT] = {0};
+
+// 初始化计数
+static bool _LsfPropertyService_isInited = false;
+
+// 属性服务 > API ------------------------------------------------
+
+// 语义上, 属性服务 发布/检索property对象. ap和cp的语义并不对称.
+// ap语义: 检索/建立proxy, 所以不由用户来new对象/attach.
+// cp的语义: 先查位, 再新建native对象, 并就位之.
+
+// 检索表先建立, 以便先connect两端 属性服务, 但其中的 核间属性 对象 随着运行才能就位, 类似一种lazy加载
+// 空配置表支持 属性服务的查询和获取请求即可
+int LsfPropertyService_init(void)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // 删: 根据 自定义项目表, 初始化对象实例
+    // int property_count = sizeof(lsf_property_config_table) / sizeof(lsf_property_config_table[0]);
+    // for (int i = 0; i < property_count; ++i) {
+    //     ICProperty * property = ICProperty_new(lsf_property_config_table[i].property_id,
+    //                                            lsf_property_config_table[i].flag,
+    //                                            lsf_property_config_table[i].type);
+    //     IC_ASSERT(property != NULL);
+
+    //     // 链接回 总表
+    //     lsf_property_config_table[i].property = property;
+    // }
+
+    // 若已初始化过, 则忽略后续
+    if (_LsfPropertyService_isInited) return 0;
+
+    _LsfPropertyService_isInited = true;
+
+    // 初始化rpc client相关
+    // 配置"核间Property"所需handler, 注册到rpc, 以便接收和发起远程调用.
+    RPC_Client_eps[RPC_CLIENT_EP_PROPERTY].handles = _rpc_client_property_handles;
+    RPC_Client_eps[RPC_CLIENT_EP_PROPERTY].handles_cnt =
+        sizeof(_rpc_client_property_handles) / sizeof(urpc_handle);
+
+    return 0;
+}
+
+
+// 内部数据多线程访问, 加mutex? 一写多读, 不用加mutex.
+int LsfPropertyService_addGroup(int group_id, LsfPropertyConfig *config_array, int config_count)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    if (NULL != s_property_groups[group_id].property_items) {
+        // group已经存在, 不能add
+        return -1; // E_GROUP_EXISTED
+    }
+
+    // 预备 管理表
+    LsfPropertyItem *property_items = (LsfPropertyItem *) malloc(config_count * sizeof(LsfPropertyItem));
+    memset(property_items, 0, config_count * sizeof(LsfPropertyItem));
+
+    // 配置表 -> 管理表 逐项填充, 空表, 无实际对象
+    for (int i = 0; i < config_count; ++i) {
+        // 录入 配置参数
+        property_items[i].property_id = config_array[i].property_id;
+        property_items[i].flag = config_array[i].flag;
+        property_items[i].type = config_array[i].type;
+
+        property_items[i].property = NULL;
+
+        // 对象 链接回 总表?
+
+        int id = config_array[i].property_id;
+        // 期望 核间属性 清单 的排列符合预期: 0起始,递增
+        IC_ASSERT(id == i);
+    }
+
+    s_property_groups[group_id].count = config_count;
+
+    // 单核而言, compiler barrier 够用.
+    __COMPILER_BARRIER();
+    // 同时作为 有效性 标记, 按write-release语义, 放在最后更新.
+    s_property_groups[group_id].property_items = property_items;
+
+    return 0;
+}
+
+// 语义: 在服务本端中查询property条目, 而非property对象
+// TODO: 多线程场景, rpc task和service task都在使用. 多读不写, 可以. 如同时有lsf_register写入?
+int LsfPropertyService_find(int group_id, int property_id, LsfPropertyItem **out_property_item)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // 参数校验
+
+    LsfPropertyItem *property_items = s_property_groups[group_id].property_items;
+
+    // 单核而言, compiler barrier 够用.
+    __COMPILER_BARRIER();
+    // 作为 有效性 标记, 按read-acquire语义.
+
+    // data dependency确保顺序
+    // 检索到
+    if ((NULL != property_items)
+        && (s_property_groups[group_id].count > property_id)) {
+
+        *out_property_item = & property_items[property_id];
+
+        return 0;
+    }
+
+    // 未检索到
+    *out_property_item = NULL;
+
+    return -1;
+}
+
+// 语义: 在服务本端中查询property对象, 查不到则向对端检索并建立proxy, 再返回proxy对象.
+// 首次查询到会建立proxy对象
+// 约定 - 已经import属性表. 找到 - 意味着已经有proxy对象. 没找到 - proxy对象未建立.
+// 多线程场景参考设计推演, rpc task和service task都在使用.
+int LsfPropertyService_getProperty(int group_id, int property_id, LsfProperty **out_property)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // 参数校验
+
+/*
+    内部逻辑:
+    获取对象,
+        查位子(必须成功),查proxy对象(可能没有),
+    若首次获取时, proxy对象不存在:
+        检索对端 核间属性 对象, 对端必须先就位:
+            因为 核间属性 随着 service出现比较晚, 甚至不随着service出现
+            查询对端对象, 以id
+        查询成功后:
+            建立本端proxy对象
+            并就位在 属性服务 的 核间属性 配置表中, 供上层按id检索
+*/
+
+    LsfPropertyItem *property_items = s_property_groups[group_id].property_items;
+    // 单核而言, compiler barrier 够用.
+    __COMPILER_BARRIER();
+    // 作为 有效性 标记, 按read-acquire语义.
+
+    // property条目 有效性检查
+    if (!((NULL != property_items)
+          && (s_property_groups[group_id].count > property_id))) {
+        *out_property = NULL;
+        return -1;
+    }
+
+    // data dependency确保顺序
+    LsfProperty *property = property_items[property_id].property;
+    // 单核而言, compiler barrier 够用.
+    __COMPILER_BARRIER();
+    // 作为 有效性 标记, 按read-acquire语义.
+
+    // 如果已经建立好了对象, 直接返回就可以.
+    if (NULL != property) {
+        *out_property = property;
+        return 0;
+    }
+
+    // 查询对端
+    urpc_frame buf;
+    urpc_frame *frame = &buf;
+
+    uint32_t remote = 0;
+    // group id 高16位
+    remote |= (uint32_t)(group_id) << 16;
+    // property id 低16位
+    remote |= property_id;
+    // 写入: property obj ID. 参数定义: 起始0, uint32.
+    write_u32((uint8_t *)(& (frame->rpc.payload[0])), remote);
+
+    // 对端endpoint == 本端响应endpoint
+    frame->header.eps = RPC_SERVER_EP_PROPERTY;
+    // 对端handler序号: _LsfPropertyService_Query_handler
+    frame->rpc.dst_id = 1;
+    // 本端响应的handler序号, not used in sync send
+    frame->rpc.src_id = 1;
+
+    urpc_trans_sync_client(RPC_Client_stub, frame, frame);
+
+    // 读取: 查询结果 0/1. 参数定义: 起始0的uint32.
+    uint32_t property_existed = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+
+    CLOGD("[%s:event] property query result: %d\n", __FUNCTION__, property_existed);
+
+    // 没查到, 返回出错, api使用者可重试
+    if (0 == property_existed) {
+        *out_property = NULL;
+        return -1;
+    }
+
+    // 构建本端的proxy对象
+    LsfPropertyItem *property_item = & s_property_groups[group_id].property_items[property_id];
+    property = LsfProperty_new(property_item->type);
+    IC_ASSERT(property != NULL);
+
+    // 单核而言, compiler barrier 够用.
+    __COMPILER_BARRIER();
+    // 作为 有效性 标记, 按write-release语义.
+    property_item->property = property;
+
+    *out_property = property;
+
+    return -1;
+}
+
+// 动态挂接 核间属性 对象
+// TODO: 多线程场景. 正在更新时, 有读取, 可能不一致? 加锁?
+int LsfPropertyService_attach(LsfPropertyItem *property_item, LsfProperty *property,
+                              LSF_PROPERTY_CONTEXT_TYPE context_type, void *context_param)
+{
+    // property_item->context_type = context_type;
+    // property_item->context_msgQ = context_param;
+
+    // 单核而言, compiler barrier 够用.
+    __COMPILER_BARRIER();
+    // 同时作为 有效性 标记, 按write-release语义, 放在最后更新.
+    property_item->property = property;
+
+    return 0;
+
+    // 链接入 总表
+    // lsf_property_config_table[i].property = property;
+}
+
+int LsfPropertyService_dispatch(LsfPropertyItem *property_item, LsfPropertyParcel *parcel)
+{
+    int32_t ret;
+
+    // LsfPropertyParcel *parcel = (LsfPropertyParcel *) malloc(sizeof(LsfProperty_Parcel));
+    // parcel->property_item = property_item;
+    // parcel->func_id = func_id;
+    // parcel->arg = var;
+
+    // async模式: 在dispatch时就回应.
+    // sync模式: 方法执行完毕才回应.
+
+    // async模式.默认忽略, 对端不可能在等待吧, 不等 对端怎么知道是出错了呢? 还是得等
+    // 或者 约定: async模式, 错误自负, 不保证set成功
+    // lsf_reply(property_id, SKIP);
+
+//    // 根据其运行上下文, 不同post方法
+//    if (LSF_PROPERTY_CONTEXT_TASK == property_item->context_type) {
+//        // 通用msg格式; 所有支持在task中运行方法的service约定好;
+//        LsfMsg msg;
+//        msg.id = LSF_MSG_PROPERTY_DISPATCH;
+//        msg.param = (uint32_t) parcel;
+//
+//        ret = xQueueSendToBack(property_item->context_msgQ, & msg, 0);
+//        IC_ASSERT(XOS_OK == ret);
+//    }
+//    else if (LSF_PROPERTY_CONTEXT_NONE == property_item->context_type) {
+//        // case non无独立上下文:
+//        // 直接运行native端: LsfProperty_set()->onSet方法;
+//        // urpc_send_async_server(RPC_Server_stub, frame);
+//    }
+
+    return 0;
+}
+
+// get/notify 分发给实际property对象, 不用查表了, msg中已经有对象地址
+int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel *parcel)
+{
+    // sync模式下:
+    // 若目前状态还未就绪, 需要返回错误码
+    // lsf_reply(property_id, OK);
+    // lsf_reply(property_id, ERROR);
+
+    // 这个过程归为 PropertyStub_onTransact()? 单个类似乎不明显
+    LsfProperty *property = property_item->property;
+    LsfVariant *var = &(parcel->var_arg);
+
+    // switch (parcel->func_id) {
+    // // TODO: get返回
+    // case LSF_PROPERTY_FUNC_ID_SET:
+
+    //     // checkpoint: 确认可set
+    //     // property_item->flag & set位
+
+    //     // group_id, property_id 传入?
+    //     LsfProperty_set(property, var);
+
+    //     // 若property为sync模式, 此处回应对端
+    //     if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
+    //         urpc_send_async_server(RPC_Server_stub, &(parcel->frame));
+    //     }
+
+    //     break;
+
+    // default:
+    //     IC_ASSERT(false);
+    //     break;
+    // }
+
+    return 0;
+}
+
+// Property类 ------------------------------------------------
+
+// static int
+// _ICProperty_Class_init(void)
+// {
+//     // 已经初始化过, 则忽略后续
+//     if (_ICProperty_class_isInited) return 0;
+
+//     _ICProperty_class_isInited = true;
+
+//     // 初始化rpc client相关
+//     // 配置"核间Fence"所需handler, 注册到rpc, 以便接收和发起远程调用.
+//     RPC_Client_eps[RPC_CLIENT_EP_PROPERTY].handles = _rpc_client_property_handles;
+//     RPC_Client_eps[RPC_CLIENT_EP_PROPERTY].handles_cnt =
+//         sizeof(_rpc_client_property_handles) / sizeof(urpc_handle);
+
+//     return 0;
+// }
+
+// 分配/新建对象实例
+LsfProperty* LsfProperty_new(int type)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    LsfProperty *self = (LsfProperty *) malloc(sizeof(LsfProperty));
+    IC_ASSERT(self != NULL);
+
+    self = LsfProperty_ctor(self, type);
+    IC_ASSERT(self != NULL);
+
+    return self;
+}
+
+// 基于已分配对象, 构造.
+// 删? - 私有, 用户只能通过"factory method"产生对象
+LsfProperty* LsfProperty_ctor(LsfProperty *self, int type)
+{
+    int32_t ret = 0;
+
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // self->ID = objID;
+    self->type = type;
+
+    self->msgQ = xQueueCreate(1 , sizeof(LsfMsg));
+    IC_ASSERT(NULL != self->msgQ);
+
+    // xos new msgQ(item: uint32, 长度: 1)
+    // ret = xos_msgq_create(_msgQueue_pool[objID],
+    //                         LsfProperty_QUEUE_LENGTH, LsfProperty_QUEUE_ITEM_SIZE, 0);
+    // self->msgQ_wait = _msgQueue_pool[objID];
+    // IC_ASSERT(NULL != self->msgQ_wait);
+
+    // xos new sema: binary semaphore. 初始0, 需要对端激发.
+    // ret = xos_sem_create(& self->sema_SyncPoint, XOS_SEM_WAIT_PRIORITY, 0);
+    // IC_ASSERT( XOS_OK == ret );
+
+    // 本对象加入类的对象实例索引
+    // _Fence_Objs[objID] = self;
+
+    return self;
+}
+
+// 删: 预先建立好对象, 不支持动态查询创建对象, 所以不需要这个了?
+// 类静态函数, 反序列化构造对象, 以对应于对端对象.
+// ICProperty* ICProperty_Creator_createObj(int remoteObjID)
+// {
+//     // 先类初始化
+//     _ICProperty_Class_init();
+
+//     // 再建立对象
+//     // 实例分配
+//     ICProperty* handle = ICProperty_newInstance();
+//     if (handle == NULL) return NULL;
+//     // 构造
+//     handle = ICProperty_ctor(handle, remoteObjID);
+
+//     return handle;
+// }
+
+// 暂时用不到, 非正式实现
+int LsfProperty_dtor(LsfProperty *self)
+{
+    return IC_OK;
+}
+
+// 在task上下文中被调用
+int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant *var)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // 通知对端: _LsfPropertyService_Set_In_handler, ep_property
+    // property marshal记录 的结构基于约定: 0-3, 索引; 4-7, set参数Variant
+
+    urpc_frame buf;
+    urpc_frame *frame = &buf;
+
+    uint32_t remote = 0;
+    // group id 高16位
+    remote |= (uint32_t)(group_id) << 16;
+    // property id 低16位
+    remote |= property_id;
+
+    // 写入: property obj ID. 参数定义: 起始0, uint32.
+    write_u32((uint8_t *)(& (frame->rpc.payload[0])), remote);
+
+    size_t size;
+    LsfVariantClass_marshal(var,
+                            (uint8_t *)(& (frame->rpc.payload[4])), 4, &size);
+
+    // TODO: 要用push方式?
+    frame->header.eps = RPC_SERVER_EP_PROPERTY;
+    frame->rpc.dst_id = 2;
+    frame->rpc.src_id = 2;  // response handle id
+    urpc_send_async_client(RPC_Client_stub, frame);
+
+    return IC_OK;
+}
+
+// Notify对端的async response handler, ap<-cp
+// 运行于: rpc后台task
+// rpc类型: async response.
+static void
+_LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // 无实际操作
+
+    (void) frame;
+
+    // CLOGD("%s\n", __FUNCTION__);
+}
+
+// 在task上下文中被调用, 同步函数
+int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant **out_var)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // 通知对端: _LsfPropertyService_Get_In_handler, ep_property
+    // property marshal记录 的结构基于约定: 0-3, 索引;
+
+    urpc_frame buf;
+    urpc_frame *frame = &buf;
+
+    uint32_t remote = 0;
+    // group id 高16位
+    remote |= (uint32_t)(group_id) << 16;
+    // property id 低16位
+    remote |= property_id;
+
+    // 写入: property obj ID. 参数定义: 起始0, uint32.
+    write_u32((uint8_t *)(& (frame->rpc.payload[0])), remote);
+
+    // TODO: 要用push方式?
+    frame->header.eps = RPC_SERVER_EP_PROPERTY;
+    frame->rpc.dst_id = 3;  // _LsfPropertyService_Get_In_handler
+    frame->rpc.src_id = 3;  // _LsfPropertyService_Get_Async_Responser
+    urpc_send_async_client(RPC_Client_stub, frame);
+
+    // 等待消息队列的结果
+    BaseType_t result;
+    LsfMsg msg;
+    result = xQueueReceive(self->msgQ, & msg, portMAX_DELAY);
+    IC_ASSERT(pdPASS == result);
+
+    if (LSF_MSG_PROPERTY_GET_RESPONSE == msg.id) {
+        // 可能返回错误码
+
+        *out_var = (LsfVariant *) msg.param;
+    }
+
+    return IC_OK;
+}
+
+// Notify对端的async response handler, ap<-cp
+// 运行于: rpc后台task
+// rpc类型: async response.
+static void
+_LsfPropertyService_Get_Async_Responser(urpc_frame * frame)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // 参数检查
+    IC_ASSERT(NULL != frame);
+
+    // property marshal记录 的结构基于约定: 0-3, 索引; 4-7, get回的Variant
+
+    // 分包
+    // 读取: property obj 索引. 参数定义: 起始0, uint32.
+    uint32_t index = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    // group id 高16位
+    int group_id = index >> 16;
+    // property id 低16位
+    int property_id = index & 0xFFFF;
+
+    LsfVariant *new_var = (LsfVariant *) malloc(sizeof(LsfVariant));
+    IC_ASSERT(NULL != new_var);
+
+    size_t var_size;
+    // TODO: 实际size:假设记录在parcel中. 目前只支持uint32, 写死4字节
+    // 直接解包在parcel里面: parcel->var_arg
+    LsfVariantClass_unmarshal(new_var,
+                              (uint8_t *)(& (frame->rpc.payload[4])), 4, &var_size);
+
+    // 定址: 属性服务 检索 管理条目
+    LsfPropertyItem *property_item;
+    int32_t ret = LsfPropertyService_find(group_id, property_id, &property_item);
+    IC_ASSERT(IC_OK == ret);
+    IC_ASSERT(NULL != property_item->property);
+
+    // 投递
+    LsfMsg msg = {
+        .id = LSF_MSG_PROPERTY_GET_RESPONSE,
+        .param = (uint32_t) new_var,
+    };
+    BaseType_t os_ret = xQueueSendToBack(property_item->property->msgQ, & msg , 0);
+    IC_ASSERT(pdPASS == os_ret);
+
+    return;
+}
+
+static void _LsfProperty_err_handle(urpc_frame* frame)
+{
+    CLOGD("[api] %s", __FUNCTION__);
+}
+
+static void _LsfProperty_dummy_handler(urpc_frame* frame)
+{
+    (void) frame;
+
+    CLOGD("[api] %s", __FUNCTION__);
+}
