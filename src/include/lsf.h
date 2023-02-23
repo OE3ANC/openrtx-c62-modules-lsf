@@ -48,6 +48,14 @@ int lsf_connect(void);
 */
 int lsf_import_properties(int group_id, LsfPropertyConfig *config_array, int config_count);
 
+/*
+    向 核间属性 注册 notify回调, 同时指定回调的运行上下文.
+    核间属性 激活, 到此, 才真正建立 核间属性 proxy, 才可接收到对端的的notify,
+*/
+int lsf_register(int property_group_id, int property_id,
+                 LsfProperty_OnSetFunc onnotify_func, LsfProperty_OnGetFunc onget_func,
+                 LSF_PROPERTY_CONTEXT_TYPE context_type, void *context_param);
+
 /**
   \brief       设置 核间属性, 同步阻塞
   \returns
@@ -63,11 +71,6 @@ int lsf_set(int group_id, int property_id, LsfVariant *var);
    - \b -1: function failed
 */
 int lsf_get(int group_id, int property_id, LsfVariant **out_var);
-
-// 向 核间属性 注册 notify回调, 同时指定回调的运行上下文.
-// int lsf_register(int property_group_id, int property_id,
-//                  LsfProperty_Callback user_callback,
-//                  LSF_PROPERTY_CONTEXT_TYPE context_type, void *context_param);
 
 /**
   \brief       断开连接ap/cp

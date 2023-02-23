@@ -16,9 +16,7 @@
 #include "venus_log.h"
 
 // 平台
-#include "FreeRTOS.h"
-#include "task.h"
-#include "queue.h"
+#include "lsf_os_port_internal.h"
 
 // 标准库
 #include <stddef.h>
@@ -75,6 +73,9 @@ int lsf_init(void)
     // rpc初始化, 以便挂接handler, 不启动
     RPC_Client_init();
 
+    // 初始化Proxy, 初始化内置rpc机制, 注册handler到urpc
+    IC_Proxy_init();
+
     // 其中挂接handler
     LsfPropertyService_init();
 
@@ -91,11 +92,11 @@ int lsf_connect(void)
 {
     CLOGD("[api] %s", __FUNCTION__);
 
-    // 初始化Proxy, 初始化内置rpc机制, 注册到rpc
-    IC_Proxy_init();
-
     // rpc启动, 并与server同步
     RPC_Client_Start();
+
+    // 建立push通道, 以支持notify
+    LsfPropertyService_connect();
 
     return LSF_SUCCESS;
 }
@@ -111,6 +112,44 @@ int lsf_import_properties(int group_id, LsfPropertyConfig *config_array, int con
     // 错误值转义后返回
 
     return LsfPropertyService_addGroup(group_id, config_array, config_count);
+}
+
+/*
+    向 核间属性 注册 notify回调, 同时指定回调的运行上下文.
+    核间属性 激活, 到此, 才真正建立 核间属性 proxy, 才可接收到对端的的notify,
+*/
+// 多线程场景考虑: 对端notify收到和本端建立proxy
+int lsf_register(int group_id, int property_id,
+                 LsfProperty_OnSetFunc onnotify_func, LsfProperty_OnGetFunc onget_func,
+                 LSF_PROPERTY_CONTEXT_TYPE context_type, void *context_param)
+{
+    // TODO: 合法性检查
+    int ret;
+
+    CLOGD("[api] %s", __FUNCTION__);
+
+    // 查询不到条目则返回出错,
+
+    LsfProperty *property;
+
+    // 获取 proxy对象
+    do {
+        // 没找到, 返回出错? 继续查询吧
+        ret = LsfPropertyService_getProperty(group_id, property_id, &property,
+                                             context_type, context_param);
+
+        if (IC_OK != ret) {
+            // 重试间隔, 放到config中?
+            lsf_task_delay(1000);
+        }
+    } while (IC_OK != ret);
+
+    // 核间属性 配置: 回调方法和运行上下文
+    LsfProperty_register(property, group_id, property_id, onnotify_func);
+
+    // TODO 错误处理: 不支持重复register
+
+    return LSF_SUCCESS;
 }
 
 /**
@@ -133,11 +172,12 @@ int lsf_set(int group_id, int property_id, LsfVariant *var)
     // 获取 proxy对象
     do {
         // 没找到, 返回出错? 继续查询吧
-        ret = LsfPropertyService_getProperty(group_id, property_id, &property);
+        ret = LsfPropertyService_getProperty(group_id, property_id, &property,
+                                             0, NULL);
 
         if (IC_OK != ret) {
             // 重试间隔, 放到config中?
-            vTaskDelay(pdMS_TO_TICKS(1000));
+            lsf_task_delay(1000);
         }
     } while (IC_OK != ret);
 
@@ -169,11 +209,12 @@ int lsf_get(int group_id, int property_id, LsfVariant **out_var)
     // 获取 proxy对象
     do {
         // 没找到, 返回出错? 继续查询吧
-        ret = LsfPropertyService_getProperty(group_id, property_id, &property);
+        ret = LsfPropertyService_getProperty(group_id, property_id, &property,
+                                             0, NULL);
 
         if (IC_OK != ret) {
             // 重试间隔, 放到config中?
-            vTaskDelay(pdMS_TO_TICKS(1000));
+            lsf_task_delay(1000);
         }
     } while (IC_OK != ret);
 

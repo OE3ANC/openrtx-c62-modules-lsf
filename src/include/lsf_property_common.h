@@ -30,9 +30,8 @@ extern "C" {
 #define LSF_PROPERTY_FLAG_SET_GET               (1U << LSF_PROPERTY_FLAG_RWMODE_POS)
 // get only
 #define LSF_PROPERTY_FLAG_GET_ONLY              (2U << LSF_PROPERTY_FLAG_RWMODE_POS)
-
-// #define LSF_PROPERTY_FLAG_SET_ONLY   (0UL << 1)          ///< 仅有set功能
-// #define LSF_PROPERTY_FLAG_SET_GET    (1UL << 1)          ///< set/get功能
+// notify only
+#define LSF_PROPERTY_FLAG_NOTIFY                (3U << LSF_PROPERTY_FLAG_RWMODE_POS)
 
 // // bit [2]
 // #define LSF_PROPERTY_FLAG_NO_NOTIFY  (0UL << 2)          ///< 不支持cp通知
@@ -72,6 +71,7 @@ typedef struct tagLsfPropertyConfig {
     uint32_t flag;
 
     // 类型: 值(整型值, 内存块), 对象引用, TODO: 上下文(task, 中断)?
+    // 这里的type仅供校验用途, 实际type一致于Variant参数.
     int type;
 } LsfPropertyConfig;
 

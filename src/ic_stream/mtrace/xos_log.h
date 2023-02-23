@@ -39,10 +39,11 @@
 
 #include <cmsis_gcc.h>
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "lsf_os_port_internal.h"
+// #include "FreeRTOS.h"
+// #include "task.h"
 
-#include "systick.h"
+// #include "systick.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -220,7 +221,7 @@ xos_log_write(uint32_t param1, uint32_t param2, uint32_t param3)
     if (xos_log != NULL) {
         XosLogEntry * next;
         // uint32_t      ps = xthal_disable_interrupts();
-        taskENTER_CRITICAL();
+        lsf_task_enter_critcal();
 
         // Reserve an entry and advance the write pointer.
         if ((xos_log->flags & XOS_LOG_ENABLED) != 0U) {
@@ -235,16 +236,16 @@ xos_log_write(uint32_t param1, uint32_t param2, uint32_t param3)
 
             // Don't need interrupts disabled for writing the entry.
             // xthal_restore_interrupts(ps);
-            taskEXIT_CRITICAL();
+            lsf_task_exit_critcal();
 
-            next->timestamp = SysTick_Time(); // xos_get_ccount();
+            next->timestamp = lsf_systick_time(); // xos_get_ccount();
             next->param1    = param1;
             next->param2    = param2;
             next->param3    = param3;
         }
         else {
             // xthal_restore_interrupts(ps);
-            taskEXIT_CRITICAL();
+            lsf_task_exit_critcal();
         }
     }
 }

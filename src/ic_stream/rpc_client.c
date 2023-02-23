@@ -2,8 +2,9 @@
 
 #include "venus_log.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "lsf_os_port_internal.h"
+// #include "FreeRTOS.h"
+// #include "task.h"
 
 urpc_client_stub* RPC_Client_stub = NULL;
 
@@ -70,7 +71,7 @@ RPC_Client_Start(void)
 
         CLOGD("urpc_connect retry.\n");
         // 等1秒
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        lsf_task_delay(1000);
     }
 
     CLOGD("urpc_accept succeed.\n");

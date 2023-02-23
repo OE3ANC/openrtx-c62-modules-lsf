@@ -63,12 +63,12 @@ typedef enum {
     type_ushort   = (0x1 << 3),
     type_short    = (0x1 << 4),
     type_uint     = (0x1 << 5),
-    type_int      = (0x1 << 6),
+    type_membuf   = (0x1 << 6),
 } variant_type_t;
 
 typedef struct tagVARIANT {
     uint32_t variant_type;
-    RsvWord wReserved1;
+    uint32_t buf_len;
     RsvWord wReserved2;
     RsvWord wReserved3;
     union {
@@ -78,7 +78,7 @@ typedef struct tagVARIANT {
         ByteType     bVal;
         ShortType    sVal;
         IntType      iVal;
-        StringType   cVal;
+        void         *pBuf;
     } u;
 } LsfVariant;
 

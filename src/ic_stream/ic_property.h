@@ -17,9 +17,8 @@ extern "C" {
 // 其他模块
 #include "urpc_api.h"
 
-// RTOS
-#include "FreeRTOS.h"
-#include "queue.h"
+// 平台
+#include "lsf_os_port_internal.h"
 
 // 标准库
 #include <stdint.h>
@@ -39,16 +38,16 @@ typedef struct tagLsfProperty {
     // 类型: 值(整型值, 内存块), 对象引用
     int type;
 
-    LsfProperty_OnSetFunc on_set;
-    LsfProperty_OnGetFunc on_get;
+    LsfProperty_OnSetFunc on_notify;
 
-    QueueHandle_t msgQ;
+    lsf_queue_t msgQ;
 
 } LsfProperty;
 
 typedef enum {
     LSF_PROPERTY_FUNC_ID_SET,
-
+    LSF_PROPERTY_FUNC_ID_GET,
+    LSF_PROPERTY_FUNC_ID_NOTIFY,
 } LSF_PROPERTY_FUNC_ID;
 
 // 核间属性 配置管理项 结构------------------------------------------------
@@ -62,8 +61,8 @@ typedef struct tagLsfPropertyItem {
 
     // 运行上下文不应该放在 属性对象中, 应该是runtime的一部分
     // context type
-    // LSF_PROPERTY_CONTEXT_TYPE context_type;
-    // XosMsgQueue *context_msgQ;
+    LSF_PROPERTY_CONTEXT_TYPE context_type;
+    lsf_queue_t context_msgQ;
 
     // 类型: 值(整型值, 内存块), 对象引用, TODO: 上下文(task, 中断)?
     // 类型信息放在对象中, 初始化管理表时, 对象尚未建立, 所以暂时记录于此.(看起来有些冗余?)
@@ -81,6 +80,8 @@ typedef struct tagLsfPropertyItem {
 // 属性服务, 包含了 属性配置表.
 int LsfPropertyService_init(void);
 
+int LsfPropertyService_connect(void);
+
 // int LsfPropertyService_uninit(void);
 
 // 内部数据多线程访问, 加mutex
@@ -89,7 +90,8 @@ int LsfPropertyService_addGroup(int group_id, LsfPropertyConfig *config_array, i
 int LsfPropertyService_find(int group_id, int property_id, LsfPropertyItem **out_property_item);
 
 // 找不到则返回出错码, 并*out_property == NULL;
-int LsfPropertyService_getProperty(int group_id, int property_id, LsfProperty **out_property);
+int LsfPropertyService_getProperty(int group_id, int property_id, LsfProperty **out_property,
+                                   LSF_PROPERTY_CONTEXT_TYPE context_type, void *context_param);
 
 // 动态挂接 核间属性 对象 -> 管理条目
 // TODO 单独抽出接口, 不是简单赋值, 可能触发动作, 或者是原子操作?
@@ -132,7 +134,9 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
 
 int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant **out_var);
 
-int LsfProperty_notify(LsfProperty *self, int group_id, int property_id, LsfVariant *var);
+int LsfProperty_register(LsfProperty *self, int group_id, int property_id, LsfProperty_OnSetFunc onnotify_func);
+
+int LsfProperty_notify(LsfProperty *self, LsfVariant *var);
 
 #ifdef __cplusplus
 }

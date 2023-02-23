@@ -34,7 +34,7 @@ struct ICFence {
     int ID;
 
     // fence_wait时用
-    QueueHandle_t msgQ_wait;
+    lsf_queue_t msgQ_wait;
 };
 
 // 消息队列
@@ -119,7 +119,7 @@ ICFence_ctor(ICFenceHandle self, int objID)
     self->ID = objID;
 
     // new msgQ(item: uint32, 长度: 1)
-    self->msgQ_wait = xQueueCreate(ICFENCE_QUEUE_LENGTH, ICFENCE_QUEUE_ITEM_SIZE);
+    self->msgQ_wait = lsf_queue_create(ICFENCE_QUEUE_LENGTH, ICFENCE_QUEUE_ITEM_SIZE);
     IC_ASSERT(NULL != self->msgQ_wait);
 
     // 本对象加入类的对象实例索引
@@ -188,13 +188,13 @@ ICFence_syncWithRemote(ICFenceHandle self)
 int
 ICFence_wait(ICFenceHandle self, uint32_t *outMsg)
 {
-    BaseType_t ret;
+    lsf_base_type ret;
 
     uint32_t msg;
 
     // 等待handler中转来的消息
-    ret = xQueueReceive(self->msgQ_wait, & msg, portMAX_DELAY);
-    IC_ASSERT(pdPASS == ret);
+    ret = lsf_queue_receive(self->msgQ_wait, & msg, lsf_max_delay);
+    IC_ASSERT(lsf_task_pass == ret);
 
     // 返回值
     *outMsg = msg;
@@ -246,11 +246,11 @@ _ICFence_Notify_In_PushResponser(urpc_frame *frame)
     // 读取: fence notify 所带的 msg. 参数定义: 起始4, uint32.
     uint32_t notifyMsg = read_u32((uint8_t *)(& (frame->rpc.payload[4])));
 
-    BaseType_t ret;
+    lsf_base_type ret;
     // 发送消息, 唤醒阻塞于Fence_Wait的task
-    ret = xQueueSend(_Fence_Objs[objID]->msgQ_wait, & notifyMsg, portMAX_DELAY);
+    ret = lsf_queue_send(_Fence_Objs[objID]->msgQ_wait, & notifyMsg, lsf_max_delay);
     // TODO: 目前总假定先有task wait, 所以必定成功.
-    IC_ASSERT(pdPASS == ret);
+    IC_ASSERT(lsf_task_pass == ret);
 
     return;
 }

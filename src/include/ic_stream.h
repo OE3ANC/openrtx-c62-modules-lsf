@@ -8,9 +8,10 @@ extern "C" {
 #include "ic_common.h"
 
 // 平台
-#include "FreeRTOS.h"
-#include "task.h"
-#include "semphr.h"
+#include "lsf_os_port_internal.h"
+// #include "FreeRTOS.h"
+// #include "task.h"
+// #include "semphr.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -28,7 +29,7 @@ typedef int FIFO_SIZE_T;                // optional: some signed type
 #define FIFO_T ICStreamFifo          // optional, name of queue type
 typedef uint8_t FIFO_CELL_T;           // true unit in fifo = byte
 #define FIFO_NO_DS
-#include "fifo.h"
+#include "fifo/fifo.h"
 //------------------------------------------------------------
 
 // 对象的核间共享部分, 用于传递对象时, 核间直接内存地址映射
@@ -91,11 +92,11 @@ struct _ICStream {
     union {
         // 对象的单核consumer私有部分
         // 远程同步信号量: 数据帧数量. 本端consumer等待, 由对端通知唤醒.
-        SemaphoreHandle_t sema_consumerDataFrames;
+        lsf_sem_t sema_consumerDataFrames;
 
         // 对象的单核producer私有部分
         // 远程同步信号量: 空帧数量. 本端producer等待, 由对端通知唤醒.
-        SemaphoreHandle_t sema_producerEmptyFrames;
+        lsf_sem_t sema_producerEmptyFrames;
     };
 };
 

@@ -10,10 +10,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "lsf_os_port_internal.h"
+// #include "FreeRTOS.h"
+// #include "task.h"
 
-#include "systick.h"
+// #include "systick.h"
 
 #include "venus_log.h"
 
@@ -32,10 +33,10 @@ write_syslog(uint32_t v1, uint32_t v2)
 {
     // uint32_t ps;
     uint32_t diff;
-    uint32_t now = SysTick_Time(); //xos_get_ccount();
+    uint32_t now = lsf_systick_time(); //xos_get_ccount();
 
-    xos_log_write((uint32_t) xTaskGetCurrentTaskHandle(), v1, v2);
-    diff = SysTick_Time() - now;
+    xos_log_write((uint32_t) lsf_task_get_current_handle(), v1, v2);
+    diff = lsf_systick_time() - now;
 
     // Ignore large diffs due to possible interrupt or context switch.
     if (diff > 1000) {
@@ -44,7 +45,7 @@ write_syslog(uint32_t v1, uint32_t v2)
     }
 
     // ps = xos_disable_interrupts();
-    taskENTER_CRITICAL();
+    lsf_task_enter_critcal();
     if (diff > max_time)
         max_time = diff;
     if (diff < min_time)
@@ -52,7 +53,7 @@ write_syslog(uint32_t v1, uint32_t v2)
     total_cycles += diff;
     num_writes++;
     // xos_restore_interrupts(ps);
-    taskEXIT_CRITICAL();
+    lsf_task_exit_critcal();
 }
 
 

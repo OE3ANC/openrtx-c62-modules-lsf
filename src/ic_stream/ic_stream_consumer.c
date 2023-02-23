@@ -8,7 +8,7 @@
 #include "rpc_client.h"
 #include "venus_log.h"
 
-#include "app_trace.h"
+#include "mtrace/app_trace.h"
 
 #include "cache.h"
 
@@ -20,7 +20,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#include "app_trace.h"
+// #include "app_trace.h"
 // #include "xos_log.h"
 
 #undef xos_log_write
@@ -162,13 +162,13 @@ ICStreamCreator_createObj(ICStream *addr, int objID, struct ICStreamShare *remot
 
         // 数据帧数信号量, 初始化0
         // TODO: 参数uxMaxCount足够大即可, 暂定1000, 不实际等于流的最大帧数.
-        self->sema_consumerDataFrames = xSemaphoreCreateCounting(1000, 0);
+        self->sema_consumerDataFrames = lsf_sem_create_counting(1000, 0);
         IC_ASSERT(NULL != self->sema_consumerDataFrames);
     }
     else if (ICSTREAM_MODE_PRODUCER == mode) {
         // 空帧数信号量, 初始化为最大空帧数
         // TODO: 参数uxMaxCount足够大即可, 暂定1000, 不实际等于流的最大帧数.
-        self->sema_producerEmptyFrames = xSemaphoreCreateCounting(1000,
+        self->sema_producerEmptyFrames = lsf_sem_create_counting(1000,
                                         self->share->frameCount_InternalBuf);
         IC_ASSERT(NULL != self->sema_producerEmptyFrames);
     }
@@ -247,24 +247,24 @@ bool ICStream_Consumer_isEmpty(ICStream *self)
 int
 ICStream_Consumer_waitFrame(ICStream *self)
 {
-    BaseType_t ret;
-    SemaphoreHandle_t sem = self->sema_consumerDataFrames;
+    lsf_base_type ret;
+    lsf_sem_t sem = self->sema_consumerDataFrames;
 
     // 等待"数据帧数量" > 0
-    ret = xSemaphoreTake(self->sema_consumerDataFrames, portMAX_DELAY);
-    IC_ASSERT(pdPASS == ret);
+    ret = lsf_sem_take(self->sema_consumerDataFrames, lsf_max_delay);
+    IC_ASSERT(lsf_task_pass == ret);
 
     xos_log_write(Consumer_waitFrame_Get,
              (uint32_t) sem,
-             (uint32_t) uxSemaphoreGetCount(sem));
+             (uint32_t) lsf_sem_get_count(sem));
 
     // TODO: 恢复"数据帧数量", releaseFrame时维护计数. 待改进.
-    ret = xSemaphoreGive(self->sema_consumerDataFrames);
-    IC_ASSERT(pdPASS == ret);
+    ret = lsf_sem_give(self->sema_consumerDataFrames);
+    IC_ASSERT(lsf_task_pass == ret);
 
     xos_log_write(Consumer_waitFrame_Put,
              (uint32_t) sem,
-             (uint32_t) uxSemaphoreGetCount(sem));
+             (uint32_t) lsf_sem_get_count(sem));
 
     return IC_OK;
 }
@@ -332,15 +332,15 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
     // rotate fifo, 更新read指针
     fifo_drop(q, share->fifoUnitCountPerFrame);
 
-    BaseType_t ret;
+    lsf_base_type ret;
     // 维护"数据帧数量", 数据帧数量 -= 1, 此处必然成功, 不会阻塞
-    ret = xSemaphoreTake(self->sema_consumerDataFrames, 0);
-    IC_ASSERT(pdPASS == ret);
+    ret = lsf_sem_take(self->sema_consumerDataFrames, 0);
+    IC_ASSERT(lsf_task_pass == ret);
 
-    SemaphoreHandle_t sem = self->sema_consumerDataFrames;
+    lsf_sem_t sem = self->sema_consumerDataFrames;
     xos_log_write(Consumer_releaseFrame_TryGet,
              (uint32_t) sem,
-             (uint32_t) uxSemaphoreGetCount(sem));
+             (uint32_t) lsf_sem_get_count(sem));
 
     return IC_OK;
 }
@@ -438,16 +438,16 @@ _Consumer_dataFramesIncrement_push_responser(urpc_frame * frame)
     int objID = frame->rpc.payload[9];
     // CLOGD("%s: %d\n", __FUNCTION__, increment);
 
-    BaseType_t ret;
+    lsf_base_type ret;
     // 唤醒"数据帧数量信号量"
-    ret = xSemaphoreGive(_ICStream_objs[objID]->sema_consumerDataFrames);
+    ret = lsf_sem_give(_ICStream_objs[objID]->sema_consumerDataFrames);
     // 非mutex, holder不同也通过.
-    IC_ASSERT(pdPASS == ret);
+    IC_ASSERT(lsf_task_pass == ret);
 
-    SemaphoreHandle_t sem = _ICStream_objs[objID]->sema_consumerDataFrames;
+    lsf_sem_t sem = _ICStream_objs[objID]->sema_consumerDataFrames;
     xos_log_write(DataFramesIncrement_handler_Put,
              (uint32_t) sem,
-             (uint32_t) uxSemaphoreGetCount(sem));
+             (uint32_t) lsf_sem_get_count(sem));
 }
 
 // 空帧增加的async response handler, ap<-cp
@@ -527,27 +527,27 @@ ICStream_Producer_isFull(ICStream *self)
 int
 ICStream_Producer_waitFrame(ICStream *self)
 {
-    BaseType_t ret;
+    lsf_base_type ret;
 
     ++ICStream_Producer_waitFrame_entry;
 
-    SemaphoreHandle_t sem = self->sema_producerEmptyFrames;
+    lsf_sem_t sem = self->sema_producerEmptyFrames;
 
     // 等待"空帧数量" > 0
-    ret = xSemaphoreTake(self->sema_producerEmptyFrames, portMAX_DELAY);
-    IC_ASSERT(pdPASS == ret);
+    ret = lsf_sem_take(self->sema_producerEmptyFrames, lsf_max_delay);
+    IC_ASSERT(lsf_task_pass == ret);
 
     xos_log_write(Producer_waitFrame_Take,
              (uint32_t) sem,
-             (uint32_t) uxSemaphoreGetCount(sem));
+             (uint32_t) lsf_sem_get_count(sem));
 
     // TODO: 回复"空帧数量", releaseFrame时维护计数. 待改进.
-    ret = xSemaphoreGive(self->sema_producerEmptyFrames);
-    IC_ASSERT(pdPASS == ret);
+    ret = lsf_sem_give(self->sema_producerEmptyFrames);
+    IC_ASSERT(lsf_task_pass == ret);
 
     xos_log_write(Producer_waitFrame_Give,
                  (uint32_t) sem,
-                 (uint32_t) uxSemaphoreGetCount(sem));
+                 (uint32_t) lsf_sem_get_count(sem));
 
     ++ICStream_Producer_waitFrame_exit;
 
@@ -588,7 +588,7 @@ ICStream_Producer_releaseFrame(ICStream *self, void *in_frame)
     // TODO: check params
     ++ICStream_Producer_releaseFrame_entry;
 
-    SemaphoreHandle_t sem = self->sema_producerEmptyFrames;
+    lsf_sem_t sem = self->sema_producerEmptyFrames;
 
     struct ICStreamShare *share = self->share;
 
@@ -607,15 +607,15 @@ ICStream_Producer_releaseFrame(ICStream *self, void *in_frame)
     int requestedUnits = share->fifoUnitCountPerFrame;
     fifo_swallow_slots (q, requestedUnits);
 
-    BaseType_t ret;
+    lsf_base_type ret;
     // 维护"空帧数量", 空帧数量 -= 1, 此处必然成功, 不会阻塞
-    ret = xSemaphoreTake(self->sema_producerEmptyFrames, portMAX_DELAY);
+    ret = lsf_sem_take(self->sema_producerEmptyFrames, lsf_max_delay);
 
     xos_log_write(Producer_releaseFrame_Take,
          (uint32_t) sem,
-         (uint32_t) uxSemaphoreGetCount(sem));
+         (uint32_t) lsf_sem_get_count(sem));
 
-    IC_ASSERT(pdPASS == ret);
+    IC_ASSERT(lsf_task_pass == ret);
 
     ++ICStream_Producer_releaseFrame_exit;
 
@@ -720,17 +720,17 @@ _Producer_emptyFramesIncrement_push_responser(urpc_frame * frame)
     int objID = frame->rpc.payload[9];
     // CLOGD("%s: %d\n", __FUNCTION__, increment);
 
-    BaseType_t ret;
+    lsf_base_type ret;
     // 唤醒"空帧数量信号量"
-    ret = xSemaphoreGive(_ICStream_objs[objID]->sema_producerEmptyFrames);
+    ret = lsf_sem_give(_ICStream_objs[objID]->sema_producerEmptyFrames);
 
-    SemaphoreHandle_t sem = _ICStream_objs[objID]->sema_producerEmptyFrames;
+    lsf_sem_t sem = _ICStream_objs[objID]->sema_producerEmptyFrames;
     xos_log_write(EmptyFramesIncrement_push_responser_Give,
              (uint32_t) sem,
-             (uint32_t) uxSemaphoreGetCount(sem));
+             (uint32_t) lsf_sem_get_count(sem));
 
     // 非mutex, holder不同也通过.
-    IC_ASSERT(pdPASS == ret);
+    IC_ASSERT(lsf_task_pass == ret);
 
     ++Producer_emptyFramesIncrement_push_responser_Count;
 
