@@ -9,10 +9,6 @@
 
 // 平台
 #include "lsf_os_port_internal.h"
-// #include "FreeRTOS.h"
-// #include "task.h"
-// #include "semphr.h"
-// #include "queue.h"
 
 #include <cmsis_gcc.h>
 
@@ -22,6 +18,10 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdio.h>
+
+//------------------------------------------------
+#undef CLOGD
+#define CLOGD(fmt, ...)
 
 // \------------------------------------------------------------
 // 对象实例定义
@@ -42,7 +42,7 @@ struct ICFence {
 #define ICFENCE_QUEUE_ITEM_SIZE (sizeof(uint32_t))
 
 // 对象池
-#define ICFENCE_INSTANCE_COUNT 2
+#define ICFENCE_INSTANCE_COUNT 4
 static int _instanceCounter = 0;
 static struct ICFence _instances[ICFENCE_INSTANCE_COUNT];
 // \------------------------------------------------------------
@@ -55,8 +55,8 @@ static struct ICFence _instances[ICFENCE_INSTANCE_COUNT];
 static bool _ICFence_class_isInited = false;
 static int _ICFence_class_init(void);
 
-// 类的全部对象, 索引分派rpc用. TODO: 目前场景2个够用, 可改为根据宏定义, 或者动态分配更灵活透明
-static ICFenceHandle _Fence_Objs[2];
+// 类的全部对象, 索引分派rpc用. TODO: 目前场景4个够用, 可改为根据宏定义, 或者动态分配更灵活透明
+static ICFenceHandle _Fence_Objs[4];
 
 static void
 _ICFence_err_handle(urpc_frame* frame);
@@ -73,9 +73,9 @@ static urpc_handle _rpc_client_ep3_handles[] = {
             URPC_FLAG_RESPONSE | URPC_FLAG_ASYNC, URPC_DESC("ep3_e")},
 
         {_ICFence_Notify_In_PushResponser,
-            URPC_FLAG_PUSH | URPC_FLAG_RESPONSE, URPC_DESC("ep3_0")},
+            URPC_FLAG_PUSH | URPC_FLAG_RESPONSE, URPC_DESC("ep3_1")},
         {_ICFence_Notify_Out_Async_Responser,
-            URPC_FLAG_ASYNC | URPC_FLAG_RESPONSE, URPC_DESC("ep3_1")}
+            URPC_FLAG_ASYNC | URPC_FLAG_RESPONSE, URPC_DESC("ep3_2")}
 };
 // \------------------------------------------------------------
 
@@ -125,7 +125,8 @@ ICFence_ctor(ICFenceHandle self, int objID)
     // 本对象加入类的对象实例索引
     _Fence_Objs[objID] = self;
 
-    CLOGD("%s", __FUNCTION__);
+    CLOGD("[%s] ICFence @ 0x%p: ID %d", __FUNCTION__,
+          self, self->ID);
 
     return self;
 }
@@ -159,6 +160,8 @@ int
 ICFence_syncWithRemote(ICFenceHandle self)
 {
     // 注册到对端的"push服务"
+    CLOGD("[%s] ICFence @ 0x%p : ID %d.", __FUNCTION__,
+          self, self->ID);
 
     // 与对端对象建立rpc push关联, 以便接收Fence_notify
     // 对端的"fence_push注册_handler"调用完毕即意味着同步完成: ep3_1
@@ -188,13 +191,19 @@ ICFence_syncWithRemote(ICFenceHandle self)
 int
 ICFence_wait(ICFenceHandle self, uint32_t *outMsg)
 {
-    lsf_base_type ret;
+    BaseType_t ret;
 
     uint32_t msg;
+
+    CLOGD("[%s] ICFence @ 0x%p : ID %d.", __FUNCTION__,
+          self, self->ID);
 
     // 等待handler中转来的消息
     ret = lsf_queue_receive(self->msgQ_wait, & msg, lsf_max_delay);
     IC_ASSERT(lsf_task_pass == ret);
+
+    CLOGD("[%s > event] msg received: %d.", __FUNCTION__,
+          msg);
 
     // 返回值
     *outMsg = msg;
@@ -212,9 +221,10 @@ ICFence_notify(ICFenceHandle self, uint32_t msg)
     // synchronization & memory barrier: write_release. full system, any-any = 15
     __DSB();
 
-    CLOGD("%s\n", __FUNCTION__);
+    CLOGD("[%s] ICFence @ 0x%p : ID %d, msg %d.", __FUNCTION__,
+      self, self->ID, msg);
 
-    // 通知对端: _ICFence_Notify_In_handler, ep3_0
+    // 通知对端: _ICFence_Notify_In_handler, ep3_1
     // 约定msg参数在: 0起始, uint32.
     urpc_frame buf;
     urpc_frame *frame = &buf;
@@ -240,13 +250,18 @@ _ICFence_Notify_In_PushResponser(urpc_frame *frame)
 {
     (void) frame;
 
+    CLOGD("[%s] .", __FUNCTION__);
+
     // 读取: fence obj ID. 参数定义: 起始0, uint32.
     uint32_t objID = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
 
     // 读取: fence notify 所带的 msg. 参数定义: 起始4, uint32.
     uint32_t notifyMsg = read_u32((uint8_t *)(& (frame->rpc.payload[4])));
 
-    lsf_base_type ret;
+    CLOGD("[%s > event] notify objID:%d with msg:%d.", __FUNCTION__,
+          objID, notifyMsg);
+
+    BaseType_t ret;
     // 发送消息, 唤醒阻塞于Fence_Wait的task
     ret = lsf_queue_send(_Fence_Objs[objID]->msgQ_wait, & notifyMsg, lsf_max_delay);
     // TODO: 目前总假定先有task wait, 所以必定成功.
@@ -262,14 +277,13 @@ static void
 _ICFence_Notify_Out_Async_Responser(urpc_frame * frame)
 {
     // 无实际操作
-
     (void) frame;
 
-    // CLOGD("%s\n", __FUNCTION__);
+    CLOGD("[%s] .", __FUNCTION__);
 }
 
 static void
 _ICFence_err_handle(urpc_frame* frame)
 {
-    CLOGD("%s:%d", __FUNCTION__, frame->header.magic);
+    CLOGD("[%s] %d.", __FUNCTION__, frame->header.magic);
 }

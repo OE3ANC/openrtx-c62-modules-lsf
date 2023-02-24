@@ -25,15 +25,26 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
-#include <string.h>
-#include <stdlib.h>
-#include <stdarg.h>
-
 // 本单元
 #include "variant.h"
 
 // 本模块
 #include "ic_common.h"
+#include "ic_allocator.h"
+
+// log模块
+#include "venus_log.h"
+
+#include <string.h>
+#include <stdlib.h>
+#include <stdarg.h>
+
+//------------------------------------------------
+
+// 核间内存管理
+extern IC_Allocator *g_pFreeer;
+
+//------------------------------------------------
 
 static int LsfVariant_validation_type(LsfVariant* self){
     return VARIANT_ERROR_NO_ERROR;
@@ -43,39 +54,121 @@ void LsfVariant_init(LsfVariant* self){
     memset(self, 0, sizeof(LsfVariant));
 }
 
-void LsfVariant_clear(LsfVariant* self){
-    ;
+// 用完须free pShareBlock
+//     非ic_allocator分配的var不希望
+//     判断 reserved1 == 0 : 本端memBuf / 对端memBuf ic_allocator
+void LsfVariant_clear(LsfVariant* self)
+{
+    switch (self->variant_type) {
+        case type_uint:
+            // nothing to do
+            break;
+
+        case type_membuf:
+            if (self->reserved1 != 0) {
+                IC_Allocator_free(g_pFreeer, (void *) self->reserved1);
+            }
+            break;
+
+        default:
+            // 非预期
+            // assert(false);
+            break;
+    }
+
+    return;
 }
 
-int LsfVariant_copy(LsfVariant* dst, LsfVariant* src){
+int LsfVariant_copy(LsfVariant* dst, LsfVariant* src)
+{
     return VARIANT_ERROR_NO_ERROR;
 }
 
-int LsfVariantClass_marshal(LsfVariant *self, uint8_t *buf, size_t max_size, size_t *out_size){
+// 不包含type的长度, type放在marshal记录外部, 供外部选择位置进行mashal/unmarshal
+// 返回: bytes
+size_t LsfVariant_getMarshalSize(LsfVariant* self)
+{
+    if (self == NULL) {
+        return 0; // Handle invalid input
+    }
+
+    size_t size = 0;
+    switch (self->variant_type) {
+        case type_uint:
+            size = sizeof(uint32_t);
+            break;
+
+        case type_membuf:
+            // memBuf: data's size的长度, data长度
+            size = sizeof(size_t) + self->u.memBuf.size;
+            break;
+
+        default:
+            // 非预期
+            // assert(false);
+            break;
+
+        // case type_string:
+        //     if (self->u.s != NULL) {
+        //         size = strlen(self->u.s) + 1; // Include the null terminator
+        //     }
+        //     break;
+    }
+
+    return size;
+}
+
+// 一个完整的marshal记录, 放在共享内存中, payload只记录指针.
+// mem buf size ==> buf[0-3]
+//     ==> cp端构建Variant时读取至var.buf_len
+// mem buf data ==> buf[4-size]
+//     ==> cp端构建Variant时读取至var.pBuf -> task收到属性set, 用完后ic_allocator_free
+
+// marshal 不分配内存, 只记录, 根据Variant所需的MarshalSize先分配内存, 再marshal记录
+// marshal使用者先获取Variant预计的marshal长度.
+// 再根据预期marshal长度, 灵活分配 urpc.payload 或 ic_allocator 作为载具.
+// type放在marshal记录外部, 供外部选择位置进行mashal/unmarshal.
+int LsfVariantClass_marshal(LsfVariant *var, uint8_t *buf, size_t bufSize, size_t *outSize)
+{
+    CLOGD("[%s]", __FUNCTION__);
+
     int32_t res = VARIANT_ERROR_NO_ERROR;
-    res = LsfVariant_validation_type(self);
+
+    // Handle invalid input
+    if (var == NULL || buf == NULL || bufSize == 0 || outSize == NULL) {
+        res = VARIANT_ERROR_PARA_ERROR;
+        return res;
+    }
+
+    res = LsfVariant_validation_type(var);
 
     if (res != VARIANT_ERROR_NO_ERROR){
         return res;
     }
 
-    // 写死type=uint32, 暂时只处理这种.
+    uint32_t tempOutSize = 0;
 
-    uint8_t *p_buf = buf;
-    uint32_t outsize = 0;
-    // outsize += sizeof(self->variant_type);
-
-    switch (self->variant_type) {
+    switch (var->variant_type) {
     case type_uint:
-        outsize += sizeof(UIntType);
-        if (outsize > max_size){
+        tempOutSize = sizeof(UIntType);
+        if (tempOutSize > bufSize){
             return VARIANT_ERROR_MEM_INSUFF;
         }
 
-        // write_u32(p_buf, self->variant_type);
-        // p_buf += sizeof(self->variant_type);
+        // 通常buf来自于urpc.payload, 会有非对齐, 特别赋值
+        write_u32((uint8_t *)buf, var->u.uiVal);
 
-        write_u32((uint8_t *)p_buf, self->u.uiVal);
+        break;
+
+    case type_membuf:
+        // 写入 memBuf.size + memBuf.data
+        tempOutSize = sizeof(uint32_t) + var->u.memBuf.size;
+
+        memcpy(buf, &(var->u.memBuf.size), sizeof(size_t));
+
+        if (var->u.memBuf.pData != NULL) {
+            memcpy(buf + sizeof(uint32_t), var->u.memBuf.pData, var->u.memBuf.size);
+        }
 
         break;
 
@@ -83,43 +176,63 @@ int LsfVariantClass_marshal(LsfVariant *self, uint8_t *buf, size_t max_size, siz
         return VARIANT_ERROR_TYPE_UNSUP;
     }
 
-    *out_size = outsize;
+    *outSize = tempOutSize;
 
     return res;
 }
 
-int LsfVariantClass_unmarshal(LsfVariant *self, uint8_t *buf, size_t buf_size, size_t *out_size){
+// unmarshal使用场景: 外部分配对象内存; type单独; 按type读取marshal记录
+// 参数: var中已经设置type
+// buf, bufSize: marshal记录及其bytes
+//      场景: Variant复合在marshal记录中.
+//      bufSize: 0 则不关心buf长度
+// out_size: unmarshal实际用掉的size?
+int LsfVariantClass_unmarshal(LsfVariant *var, uint8_t *buf, size_t bufSize, size_t *outSize)
+{
     int32_t res = VARIANT_ERROR_NO_ERROR;
-    res = LsfVariant_validation_type(self);
+    res = LsfVariant_validation_type(var);
 
     if (res != VARIANT_ERROR_NO_ERROR){
         return res;
     }
 
     uint32_t type = type_unknown;
-    uint8_t *p_buf = buf;
+    uint8_t *pBuf = buf;
 
-    // 写死type=uint32, 暂时只处理这种.
-    type = type_uint;
     // 读取类型
-    // type = read_u32(p_buf);
-    // p_buf += sizeof(self->variant_type);
-    // buf_size -= sizeof(self->variant_type);
+    // type = read_u32(pBuf);
+    // pBuf += sizeof(var->variant_type);
+    // bufSize -= sizeof(var->variant_type);
 
-    self->variant_type = type;
+    type = var->variant_type;
 
     switch(type){
     case type_uint:
-        if (buf_size < sizeof(UIntType)){
+        if (bufSize < sizeof(UIntType)) {
             return VARIANT_ERROR_MEM_INSUFF;
         }
 
-        self->u.uiVal = read_u32(p_buf);
+        var->u.uiVal = read_u32(pBuf);
 
-        // out_size: 实际用掉的size
-        *out_size = 4;
+        // outSize: 实际用掉的size
+        *outSize = 4;
 
         break;
+
+    case type_membuf:
+        memcpy(&(var->u.memBuf.size), buf, sizeof(uint32_t));
+
+        // 就地使用pShareBlock
+        var->u.memBuf.pData = (void *) (buf + sizeof(uint32_t));
+
+        // memBuf free时用
+        var->reserved1 = (uint32_t) buf;
+
+        // outSize: 实际用掉的size: |size段|datad段|
+        *outSize = sizeof(uint32_t) + var->u.memBuf.size;
+
+        break;
+
     default:
         return VARIANT_ERROR_TYPE_UNSUP;
     }

@@ -3,6 +3,7 @@
 
 #include "ic_stream.h"
 #include "ic_fence.h"
+#include "ic_allocator.h"
 
 #include "rpc_client.h"
 #include "urpc_api.h"
@@ -102,6 +103,58 @@ IC_Proxy_getRemoteICStream(ICStream *addr, int requestObjID)
     return ICStreamCreator_createObj(addr, remoteObjID,
                                      (struct ICStreamShare *) streamShare,
                                      streamMode);
+}
+
+// 获取远程对象, 并由此构造出完整对象, 需要配合以类静态方法完成对象构造. (TODO: 反序列化?)
+IC_Allocator *IC_Proxy_getRemoteICAllocator(IC_Allocator *addr, int requestObjID)
+{
+    void * mpool = NULL;
+    int apAddrOffset;
+    uint32_t mpoolObjSize;
+    int remoteMode;
+    int mode;
+
+    urpc_frame buf;
+    urpc_frame *frame = &buf;
+
+    CLOGD("[API] %s\n", __FUNCTION__);
+
+    // 请求的对象ID. 参数定义: 起始0的uint8.
+    frame->rpc.payload[0] = (uint8_t) requestObjID;
+    // 对端endpoint == 本端响应endpoint
+    frame->header.eps = RPC_SERVER_EP_1;
+    // 对端handler序号
+#define IC_PROXY_ALLOCATOR_HANDLER (3)
+    frame->rpc.dst_id = IC_PROXY_ALLOCATOR_HANDLER;
+    // 本端响应的handler序号, not used in sync send
+    frame->rpc.src_id = 0+1;
+
+    urpc_trans_sync_client(RPC_Client_stub, frame, frame);
+
+    // 读取: mpool地址. 参数定义: 起始0的uint32.
+    mpool = (void *) read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    // 读取: mpool buf地址的偏移. 参数定义: 起始4的uint32.
+    apAddrOffset = (int32_t) read_u32((uint8_t *)(& (frame->rpc.payload[4])));
+    // 读取: allocator对象mode(alloc/free). 参数定义: 起始8的uint8.
+    remoteMode = frame->rpc.payload[8];
+    // 读取: mpool对象实例大小(bytes). 参数定义: 起始9的uint8.
+    mpoolObjSize = frame->rpc.payload[9];
+
+    CLOGD("[%s] mpool obj: 0x%p, %d bytes\n", __FUNCTION__, mpool, mpoolObjSize);
+
+    // invalidate cache, 确保后续读取到的对象同共享内存中一致.
+    dcache_invalidate_range((unsigned long) mpool,
+                            ((unsigned long) mpool) + mpoolObjSize);
+
+    // synchronization barrier. full system
+    __DSB();
+
+    // 与对端互补
+    mode = (IC_ALLOCATOR_MODE_FREE == remoteMode) ?
+                    IC_ALLOCATOR_MODE_ALLOC : IC_ALLOCATOR_MODE_FREE;
+
+    // 从对端对象的共享部分, 构建本端的完整对象
+    return IC_Allocator_ctor(addr, mpool, mode, apAddrOffset);
 }
 
 // 获取远程对象, 并由此构造出完整对象, 需要配合以类静态方法完成对象构造. (TODO: 反序列化?)

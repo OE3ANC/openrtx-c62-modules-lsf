@@ -1,6 +1,7 @@
 // 本单元
 #include "ic_property.h"
 #include "ic_common.h"
+#include "ic_allocator.h"
 
 // 其他模块
 #include "urpc_api.h"
@@ -30,6 +31,9 @@
 // 核间属性 自定义项目表
 // extern struct lsf_property_config lsf_property_config_table[10];
 // #include "lsf_property_definition.impl"
+
+// 核间内存管理
+extern IC_Allocator *g_pAllocator;
 
 // \------------------------------------------------------------
 // 对象实例定义
@@ -328,7 +332,7 @@ int LsfPropertyService_getProperty(int group_id, int property_id, LsfProperty **
 
     *out_property = property;
 
-    return -1;
+    return 0;
 }
 
 // 待删除? 动态挂接 核间属性 proxy对象
@@ -426,12 +430,29 @@ static void _LsfPropertyService_Notify_push_responser(urpc_frame * frame)
 
     // 分包
     LsfPropertyParcel *parcel = (LsfPropertyParcel *) malloc(sizeof(LsfPropertyParcel));
+    IC_ASSERT(NULL != parcel);
 
-    size_t var_size;
-    // TODO: 实际size:假设记录在parcel中. 目前只支持uint32, 写死4字节
-    // 直接解包在parcel里面: parcel->var_arg
-    LsfVariantClass_unmarshal(&(parcel->var_arg),
-                              (uint8_t *)(& (frame->rpc.payload[4])), 4, &var_size);
+    int varType = frame->rpc.payload[8];
+
+    // unmarshal: type单独
+    parcel->var_arg.variant_type = varType;
+
+    // unmarshal: 按type读取marshal记录
+    if (varType == type_uint) {
+        size_t var_size;
+        // uint32 marshal记录在payload ==> parcel->var_arg
+
+        LsfVariantClass_unmarshal(&(parcel->var_arg),
+                                  (uint8_t *)(& (frame->rpc.payload[4])), 4, &var_size);
+    }
+    else if (varType == type_membuf) {
+        // marshal记录在: payload[4-7]
+        void *pShareBlock = (void *) read_u32((uint8_t *)(& (frame->rpc.payload[4])));
+
+        size_t varMarshalSize;
+        LsfVariantClass_unmarshal(&(parcel->var_arg),
+                                  (uint8_t *) pShareBlock, 0, &varMarshalSize);
+    }
 
     parcel->func_id = LSF_PROPERTY_FUNC_ID_NOTIFY;
 
@@ -547,7 +568,7 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
     CLOGD("[api] %s", __FUNCTION__);
 
     // 通知对端: _LsfPropertyService_Set_In_handler, ep_property
-    // property marshal记录 的结构基于约定: 0-3, 索引; 4-7, set参数Variant
+    // property marshal记录 的结构基于约定: 0-3, 索引; 4-7, marshal记录; 8, type
 
     urpc_frame buf;
     urpc_frame *frame = &buf;
@@ -561,9 +582,36 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
     // 写入: property obj ID. 参数定义: 起始0, uint32.
     write_u32((uint8_t *)(& (frame->rpc.payload[0])), remote);
 
-    size_t size;
-    LsfVariantClass_marshal(var,
-                            (uint8_t *)(& (frame->rpc.payload[4])), 4, &size);
+    if (var->variant_type == type_uint) {
+        // 完整marshal记录放在payload
+        size_t size;
+        // 写入: marshal记录. payload[4-7] = value;
+        LsfVariantClass_marshal(var,
+                                (uint8_t *)(& (frame->rpc.payload[4])), 4, &size);
+
+        // 写入: marshal记录: type.
+        frame->rpc.payload[8] = type_uint;
+    }
+    else if (var->variant_type == type_membuf) {
+        size_t varMarshalSize = LsfVariant_getMarshalSize(var);
+
+        void *pShareBlock = IC_Allocator_alloc(g_pAllocator, varMarshalSize);
+        // TODO: 延时重试
+        IC_ASSERT(pShareBlock != NULL);
+
+        size_t marshaledSize;
+
+        LsfVariantClass_marshal(var, (uint8_t *)pShareBlock, varMarshalSize, & marshaledSize);
+
+        IC_Sharemem_updateAndDetach(pShareBlock, varMarshalSize);
+
+        // 写入: marshal记录. payload[4-7] = pShareBlock;
+        write_u32((uint8_t *)(& (frame->rpc.payload[4])), (uint32_t)pShareBlock);
+        // 写入: marshal记录: type.
+        frame->rpc.payload[8] = type_membuf;
+    }
+
+    // TODO: barrier?
 
     // TODO: 要用push方式?
     frame->header.eps = RPC_SERVER_EP_PROPERTY;
@@ -654,11 +702,27 @@ _LsfPropertyService_Get_Async_Responser(urpc_frame * frame)
     LsfVariant *new_var = (LsfVariant *) malloc(sizeof(LsfVariant));
     IC_ASSERT(NULL != new_var);
 
-    size_t var_size;
-    // TODO: 实际size:假设记录在parcel中. 目前只支持uint32, 写死4字节
-    // 直接解包在parcel里面: parcel->var_arg
-    LsfVariantClass_unmarshal(new_var,
-                              (uint8_t *)(& (frame->rpc.payload[4])), 4, &var_size);
+    int varType = frame->rpc.payload[8];
+
+    // unmarshal: type单独
+    new_var->variant_type = varType;
+
+    // unmarshal: 按type读取marshal记录
+    if (varType == type_uint) {
+        size_t var_size;
+        // uint32 marshal记录在payload ==> new_var
+
+        LsfVariantClass_unmarshal(new_var,
+                                  (uint8_t *)(& (frame->rpc.payload[4])), 4, &var_size);
+    }
+    else if (varType == type_membuf) {
+        // marshal记录在: payload[4-7]
+        void *pShareBlock = (void *) read_u32((uint8_t *)(& (frame->rpc.payload[4])));
+
+        size_t varMarshalSize;
+        LsfVariantClass_unmarshal(new_var,
+                                  (uint8_t *) pShareBlock, 0, &varMarshalSize);
+    }
 
     // 定址: 属性服务 检索 管理条目
     LsfPropertyItem *property_item;

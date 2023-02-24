@@ -110,8 +110,6 @@ int8_t urpc_send_async_client(urpc_client_stub* stub, urpc_frame* frame)
 		return err;
 	}
 
-	printk("Enter urpc_send_async_client\n");
-
     return urpc_send((urpc_stub*)stub, URPC_CONN_CLIENT, frame);
 }
 

@@ -9,9 +9,6 @@ extern "C" {
 
 // 平台
 #include "lsf_os_port_internal.h"
-// #include "FreeRTOS.h"
-// #include "task.h"
-// #include "semphr.h"
 
 #include <stdint.h>
 #include <stddef.h>

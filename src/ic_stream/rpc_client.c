@@ -3,8 +3,6 @@
 #include "venus_log.h"
 
 #include "lsf_os_port_internal.h"
-// #include "FreeRTOS.h"
-// #include "task.h"
 
 urpc_client_stub* RPC_Client_stub = NULL;
 

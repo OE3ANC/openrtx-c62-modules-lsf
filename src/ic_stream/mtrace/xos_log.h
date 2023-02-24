@@ -40,10 +40,6 @@
 #include <cmsis_gcc.h>
 
 #include "lsf_os_port_internal.h"
-// #include "FreeRTOS.h"
-// #include "task.h"
-
-// #include "systick.h"
 
 #ifdef __cplusplus
 extern "C" {

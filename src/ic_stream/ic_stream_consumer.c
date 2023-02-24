@@ -20,9 +20,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-// #include "app_trace.h"
-// #include "xos_log.h"
-
 #undef xos_log_write
 #define xos_log_write(param1, param2, param3)
 

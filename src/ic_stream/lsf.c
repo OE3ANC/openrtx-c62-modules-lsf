@@ -7,6 +7,7 @@
 // 本模块
 #include "ic_common.h"
 #include "ic_property.h"
+#include "ic_allocator.h"
 
 // 其他模块
 #include "ic_proxy.h"
@@ -48,6 +49,17 @@
 static bool _lsf_module_isInited = false;
 
 // \------------------------------------------------------------
+IC_Allocator *g_pAllocator;
+
+// id 0, allocator, AP-alloc, CP-free
+#define IC_ALLOCATOR_ID_0 0
+static IC_Allocator g_allocator;
+
+IC_Allocator *g_pFreeer;
+
+// id 1, free-er
+#define IC_ALLOCATOR_ID_1 1
+IC_Allocator g_freeer;
 
 // \------------------------------------------------------------
 // 实现
@@ -94,6 +106,10 @@ int lsf_connect(void)
 
     // rpc启动, 并与server同步
     RPC_Client_Start();
+
+    // 此时server端的IC_Allocator对象已就绪
+    g_pAllocator = IC_Proxy_getRemoteICAllocator(& g_allocator, IC_ALLOCATOR_ID_0);
+    g_pFreeer = IC_Proxy_getRemoteICAllocator(& g_freeer, IC_ALLOCATOR_ID_1);
 
     // 建立push通道, 以支持notify
     LsfPropertyService_connect();

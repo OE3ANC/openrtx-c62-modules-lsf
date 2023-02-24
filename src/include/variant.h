@@ -68,30 +68,40 @@ typedef enum {
 
 typedef struct tagVARIANT {
     uint32_t variant_type;
-    uint32_t buf_len;
-    RsvWord wReserved2;
-    RsvWord wReserved3;
+    // memBuf free时用, pShareBlock
+    uint32_t reserved1;
     union {
-        UByteType    ubVal;
-        UShortType   usVal;
-        UIntType     uiVal;
-        ByteType     bVal;
-        ShortType    sVal;
-        IntType      iVal;
-        void         *pBuf;
+        UByteType   ubVal;
+        UShortType  usVal;
+        UIntType    uiVal;
+        ByteType    bVal;
+        ShortType   sVal;
+        IntType     iVal;
+        struct {
+            size_t  size;
+            void    *pData;
+        } memBuf;
     } u;
 } LsfVariant;
 
 void LsfVariant_init(LsfVariant* self);
 
+// 本端使用, 不释放ic_allocator内存, ShallowFree
 void LsfVariant_clear(LsfVariant* self);
+
+//         用完须free pShareBlock, 基于var.memBuf.pData 手工计算偏移吧.
+//             这样, 非ic_allocator分配的var不希望这种
+//             判断 reserved1 == 0 : 本端memBuf / 对端memBuf ic_allocator
+
+// ??? 对端使用, 释放ic_allocator内存, DeepFree
+// void LsfVariant_free(LsfVariant* self);
 
 int LsfVariant_copy(LsfVariant* dst, LsfVariant* src);
 
+size_t LsfVariant_getMarshalSize(LsfVariant* self);
+
 int LsfVariantClass_marshal(LsfVariant *var, uint8_t *buf, size_t max_size, size_t *out_size);
 
-// TODO 内部new对象? 目前外部传入对象实例.
-// out_size: 实际用掉的size
 int LsfVariantClass_unmarshal(LsfVariant *var, uint8_t *buf, size_t buf_size, size_t *out_size);
 
 #ifdef __cplusplus

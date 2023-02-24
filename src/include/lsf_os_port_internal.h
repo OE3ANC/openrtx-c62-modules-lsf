@@ -113,6 +113,10 @@ typedef void *lsf_queue_t;
 typedef void *lsf_sem_t;
 #endif
 
+#ifndef lsf_sem_create_mutex
+#define lsf_sem_create_mutex() printk("lsf_sem_create_mutex not defined\n")
+#endif
+
 #ifndef lsf_sem_create_counting
 #define lsf_sem_create_counting(max_count, init_count) printk("lsf_sem_create_counting not defined\n")
 #endif

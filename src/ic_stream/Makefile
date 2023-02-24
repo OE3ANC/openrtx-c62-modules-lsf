@@ -45,4 +45,6 @@ LIBS	+= $(module_libs)
 
 include $(TOPDIR)/rules.mk
 
-OPTIM     = -O2
+LDSCRIPT  = ld/gcc_arm.ld
+
+# OPTIM     = -O2
