@@ -155,7 +155,6 @@ int lsf_register(int group_id, int property_id,
                                              context_type, context_param);
 
         if (IC_OK != ret) {
-            // 重试间隔, 放到config中?
             lsf_task_delay(1000);
         }
     } while (IC_OK != ret);
@@ -239,6 +238,35 @@ int lsf_get(int group_id, int property_id, LsfVariant **out_var)
     LsfProperty_get(property, group_id, property_id, out_var);
 
     return LSF_SUCCESS;
+}
+
+/**
+  \brief       lsf消息处理, 需要嵌入在支持lsf的消息循环中
+  \returns
+   - \b  0: function succeeded
+   - \b -1: function failed
+*/
+int lsf_defaultMsgProc(LsfMsg *msg)
+{
+    CLOGD("[ScanService > LSF_MSG_PROPERTY_DISPATCH]\r\n");
+
+    IC_ASSERT(NULL != msg);
+
+    if (LSF_MSG_PROPERTY_DISPATCH != msg->id) {
+        return -1;
+    }
+
+    LsfPropertyParcel *parcel = (LsfPropertyParcel *) msg->param;
+
+    // 分发给实际property对象, 不用查表了, msg中已经有对象地址
+    LsfPropertyService_execute(parcel->property_item, parcel);
+
+    // 不涉及Variant本体的释放, 只清空其内部间接内存占用: 对端分配的内存, 由本端释放
+    LsfVariant_clear(& parcel->var_arg);
+    // 处理完free(parcel)
+    free(parcel);
+
+    return 0;
 }
 
 /**

@@ -73,6 +73,14 @@ int lsf_set(int group_id, int property_id, LsfVariant *var);
 int lsf_get(int group_id, int property_id, LsfVariant **out_var);
 
 /**
+  \brief       lsf消息处理, 需要嵌入在支持lsf的消息循环中
+  \returns
+   - \b  0: function succeeded
+   - \b -1: function failed
+*/
+int lsf_defaultMsgProc(LsfMsg *msg);
+
+/**
   \brief       断开连接ap/cp
   \returns
    - \b  0: function succeeded

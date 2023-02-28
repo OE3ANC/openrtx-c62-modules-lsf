@@ -136,7 +136,7 @@ int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant
 
 int LsfProperty_register(LsfProperty *self, int group_id, int property_id, LsfProperty_OnSetFunc onnotify_func);
 
-int LsfProperty_notify(LsfProperty *self, LsfVariant *var);
+int LsfProperty_notify(LsfProperty *self, int property_id, LsfVariant *var);
 
 #ifdef __cplusplus
 }

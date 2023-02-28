@@ -89,12 +89,8 @@ void LsfVariant_init(LsfVariant* self);
 // 本端使用, 不释放ic_allocator内存, ShallowFree
 void LsfVariant_clear(LsfVariant* self);
 
-//         用完须free pShareBlock, 基于var.memBuf.pData 手工计算偏移吧.
-//             这样, 非ic_allocator分配的var不希望这种
-//             判断 reserved1 == 0 : 本端memBuf / 对端memBuf ic_allocator
-
-// ??? 对端使用, 释放ic_allocator内存, DeepFree
-// void LsfVariant_free(LsfVariant* self);
+// 用户负责 释放 整个Variant, 包含其内部间接内存占用
+void LsfVariant_unref(LsfVariant* self);
 
 int LsfVariant_copy(LsfVariant* dst, LsfVariant* src);
 

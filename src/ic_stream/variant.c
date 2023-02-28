@@ -54,6 +54,8 @@ void LsfVariant_init(LsfVariant* self){
     memset(self, 0, sizeof(LsfVariant));
 }
 
+// 不涉及Variant本体的释放, 只清空其内部间接内存占用
+// 本端使用, 释放Variant间接占用内存, ic_allocator内存, DeepFree
 // 用完须free pShareBlock
 //     非ic_allocator分配的var不希望
 //     判断 reserved1 == 0 : 本端memBuf / 对端memBuf ic_allocator
@@ -66,6 +68,12 @@ void LsfVariant_clear(LsfVariant* self)
 
         case type_membuf:
             if (self->reserved1 != 0) {
+                size_t size = 0;
+                // memBuf: data's size的长度, data长度
+                size = sizeof(size_t) + self->u.memBuf.size;
+
+                IC_Sharemem_detach((void *) self->reserved1, size);
+
                 IC_Allocator_free(g_pFreeer, (void *) self->reserved1);
             }
             break;
@@ -75,6 +83,16 @@ void LsfVariant_clear(LsfVariant* self)
             // assert(false);
             break;
     }
+
+    return;
+}
+
+void LsfVariant_unref(LsfVariant* self)
+{
+    // 清理内部: 对端分配的内存, 由本端释放
+    LsfVariant_clear(self);
+    // 用户负责free
+    free(self);
 
     return;
 }

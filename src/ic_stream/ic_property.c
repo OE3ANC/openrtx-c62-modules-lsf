@@ -179,6 +179,7 @@ int LsfPropertyService_addGroup(int group_id, LsfPropertyConfig *config_array, i
 
     // 预备 管理表
     LsfPropertyItem *property_items = (LsfPropertyItem *) malloc(config_count * sizeof(LsfPropertyItem));
+    IC_ASSERT(NULL != property_items);
     memset(property_items, 0, config_count * sizeof(LsfPropertyItem));
 
     // 配置表 -> 管理表 逐项填充, 空表, 无实际对象
@@ -394,7 +395,7 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
         // property_item->flag & set位
 
         // group_id, property_id 传入?
-        LsfProperty_notify(property, var);
+        LsfProperty_notify(property, property_item->property_id, var);
 
         // notify无需回应对端
 
@@ -431,6 +432,7 @@ static void _LsfPropertyService_Notify_push_responser(urpc_frame * frame)
     // 分包
     LsfPropertyParcel *parcel = (LsfPropertyParcel *) malloc(sizeof(LsfPropertyParcel));
     IC_ASSERT(NULL != parcel);
+    memset(parcel, 0, sizeof(LsfPropertyParcel));
 
     int varType = frame->rpc.payload[8];
 
@@ -477,23 +479,6 @@ static void _LsfPropertyService_Notify_push_responser(urpc_frame * frame)
 }
 
 // Property类 ------------------------------------------------
-
-// static int
-// _ICProperty_Class_init(void)
-// {
-//     // 已经初始化过, 则忽略后续
-//     if (_ICProperty_class_isInited) return 0;
-
-//     _ICProperty_class_isInited = true;
-
-//     // 初始化rpc client相关
-//     // 配置"核间Fence"所需handler, 注册到rpc, 以便接收和发起远程调用.
-//     RPC_Client_eps[RPC_CLIENT_EP_PROPERTY].handles = _rpc_client_property_handles;
-//     RPC_Client_eps[RPC_CLIENT_EP_PROPERTY].handles_cnt =
-//         sizeof(_rpc_client_property_handles) / sizeof(urpc_handle);
-
-//     return 0;
-// }
 
 // 分配/新建对象实例
 LsfProperty* LsfProperty_new(int type)
@@ -618,6 +603,26 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
     frame->rpc.dst_id = 2;
     frame->rpc.src_id = 2;  // response handle id
     urpc_send_async_client(RPC_Client_stub, frame);
+    
+    // 属性服务 检索 管理条目
+    LsfPropertyItem *property_item;
+    int32_t ret = LsfPropertyService_find(group_id, property_id, &property_item);
+    IC_ASSERT(IC_OK == ret);
+    IC_ASSERT(NULL != property_item->property);
+
+    // LSF_PROPERTY_FLAG_SYNC: 需等待对端; 否则返回.
+    if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
+        // 等待消息队列的结果
+        BaseType_t result;
+        LsfMsg msg;
+        result = lsf_queue_receive(self->msgQ, & msg, lsf_max_delay);
+        IC_ASSERT(lsf_task_pass == result);
+
+        // 必然是
+        if (LSF_MSG_PROPERTY_SET_RESPONSE != msg.id) {
+            IC_ASSERT(false);
+        }
+    }
 
     return IC_OK;
 }
@@ -630,11 +635,32 @@ _LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
 {
     CLOGD("[api] %s", __FUNCTION__);
 
-    // 无实际操作
+    // 参数检查
+    IC_ASSERT(NULL != frame);
 
-    (void) frame;
+    // 读取: property obj 索引. 参数定义: 起始0, uint32.
+    uint32_t index = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    // group id 高16位
+    int group_id = index >> 16;
+    // property id 低16位
+    int property_id = index & 0xFFFF;
 
-    // CLOGD("%s\n", __FUNCTION__);
+    // 属性服务 检索 管理条目
+    LsfPropertyItem *property_item;
+    int32_t ret = LsfPropertyService_find(group_id, property_id, &property_item);
+    IC_ASSERT(IC_OK == ret);
+    IC_ASSERT(NULL != property_item->property);
+
+    if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
+        LsfMsg msg = {
+            .id = LSF_MSG_PROPERTY_SET_RESPONSE,
+            .param = 0,
+        };
+        lsf_base_type os_ret = lsf_queue_send_to_back(property_item->property->msgQ, & msg , 0);
+        IC_ASSERT(lsf_task_pass == os_ret);
+    }
+
+    return;
 }
 
 // 在task上下文中被调用, 同步函数
@@ -701,6 +727,7 @@ _LsfPropertyService_Get_Async_Responser(urpc_frame * frame)
 
     LsfVariant *new_var = (LsfVariant *) malloc(sizeof(LsfVariant));
     IC_ASSERT(NULL != new_var);
+    memset(new_var, 0, sizeof(LsfVariant));
 
     int varType = frame->rpc.payload[8];
 
@@ -790,14 +817,14 @@ _LsfPropertyService_Notify_registerProxy_Responser(urpc_frame * frame)
 }
 
 // proxy property: 在task(约定?)上下文中被调用, ->onNotify()
-int LsfProperty_notify(LsfProperty *self, LsfVariant *var)
+int LsfProperty_notify(LsfProperty *self, int property_id, LsfVariant *var)
 {
     CLOGD("[api] %s", __FUNCTION__);
 
     // onGet方法
     if (self->on_notify != NULL) {
         // group_id, property_id 需要放在对象定义么?
-        self->on_notify(0, 0, var);
+        self->on_notify(0, property_id, var);
     }
 
     return IC_OK;

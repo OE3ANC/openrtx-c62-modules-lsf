@@ -82,6 +82,8 @@ enum {
     LSF_MSG_PROPERTY_DISPATCH,
 
     LSF_MSG_PROPERTY_GET_RESPONSE,
+
+    LSF_MSG_PROPERTY_SET_RESPONSE,
 };
 
 typedef struct tagLsfMsg {
