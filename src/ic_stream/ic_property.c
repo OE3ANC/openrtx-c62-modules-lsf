@@ -505,21 +505,8 @@ LsfProperty* LsfProperty_ctor(LsfProperty *self, int type)
     // self->ID = objID;
     self->type = type;
 
-    self->msgQ = xQueueCreate(1 , sizeof(LsfMsg));
+    self->msgQ = lsf_queue_create(1 , sizeof(LsfMsg));
     IC_ASSERT(NULL != self->msgQ);
-
-    // xos new msgQ(item: uint32, 长度: 1)
-    // ret = xos_msgq_create(_msgQueue_pool[objID],
-    //                         LsfProperty_QUEUE_LENGTH, LsfProperty_QUEUE_ITEM_SIZE, 0);
-    // self->msgQ_wait = _msgQueue_pool[objID];
-    // IC_ASSERT(NULL != self->msgQ_wait);
-
-    // xos new sema: binary semaphore. 初始0, 需要对端激发.
-    // ret = xos_sem_create(& self->sema_SyncPoint, XOS_SEM_WAIT_PRIORITY, 0);
-    // IC_ASSERT( XOS_OK == ret );
-
-    // 本对象加入类的对象实例索引
-    // _Fence_Objs[objID] = self;
 
     return self;
 }
@@ -619,7 +606,7 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
         IC_ASSERT(lsf_task_pass == result);
 
         // 必然是
-        if (LSF_MSG_PROPERTY_SET_RESPONSE != msg.id) {
+         if (LSF_MSG_PROPERTY_SET_RESPONSE != msg.id) {
             IC_ASSERT(false);
         }
     }

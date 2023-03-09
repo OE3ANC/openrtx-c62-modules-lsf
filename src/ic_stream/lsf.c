@@ -248,7 +248,7 @@ int lsf_get(int group_id, int property_id, LsfVariant **out_var)
 */
 int lsf_defaultMsgProc(LsfMsg *msg)
 {
-    CLOGD("[ScanService > LSF_MSG_PROPERTY_DISPATCH]\r\n");
+    CLOGD("[api] %s", __FUNCTION__);
 
     IC_ASSERT(NULL != msg);
 

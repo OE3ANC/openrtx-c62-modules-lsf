@@ -8,7 +8,8 @@
 #include "rpc_client.h"
 #include "venus_log.h"
 
-#include "mtrace/app_trace.h"
+#include "app_trace.h"
+#include "xos_log.h"
 
 #include "cache.h"
 
@@ -20,8 +21,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#undef xos_log_write
-#define xos_log_write(param1, param2, param3)
+// #undef xos_log_write
+// #define xos_log_write(param1, param2, param3)
 
 //------------------------------------------------
 int Producer_dataFramesIncrement_async_responser_Count = 0;
@@ -294,7 +295,7 @@ ICStream_Consumer_acquireFrame(ICStream *self, void **out_frame)
 
     xos_log_write(Consumer_acquireFrame,
                   (uint32_t) nAvailDataFifoUnit/(share->out_fifoUnitCount),
-                  (uint32_t) 0);
+                  (uint32_t) ap_head);
 
     return IC_OK;
 }
