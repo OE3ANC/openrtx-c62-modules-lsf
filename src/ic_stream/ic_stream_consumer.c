@@ -8,9 +8,6 @@
 #include "rpc_client.h"
 #include "venus_log.h"
 
-#include "app_trace.h"
-#include "xos_log.h"
-
 #include "cache.h"
 
 #include <cmsis_gcc.h>
@@ -21,8 +18,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-// #undef xos_log_write
-// #define xos_log_write(param1, param2, param3)
+#undef xos_log_write
+#define xos_log_write(param1, param2, param3)
 
 //------------------------------------------------
 int Producer_dataFramesIncrement_async_responser_Count = 0;
