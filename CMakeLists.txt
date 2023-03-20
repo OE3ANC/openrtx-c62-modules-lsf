@@ -1,4 +1,4 @@
-project(ic_stream)
+project(lsf_server)
 
 file(GLOB SRCS src/*.c)
 add_library(${PROJECT_NAME} ${SRCS})
