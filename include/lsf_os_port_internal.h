@@ -65,6 +65,10 @@ typedef void *lsf_queue_t;
 
 // task port
 
+#ifndef lsf_task_create
+#define lsf_task_create(function, name, stack_depth, params, priority, stack_buf, task_buf) printk("lsf_task_create not defined\n")
+#endif
+
 #ifndef lsf_task_create_static
 #define lsf_task_create_static(function, name, stack_depth, params, priority, stack_buf, task_buf) printk("lsf_task_create_static not defined\n")
 #endif
