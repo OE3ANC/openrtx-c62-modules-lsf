@@ -317,6 +317,8 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
     LsfProperty *property = property_item->property;
     LsfVariant *var = &(parcel->var_arg);
 
+    int ret = 0;
+
     switch (parcel->func_id) {
     case LSF_PROPERTY_FUNC_ID_SET:
 
@@ -324,10 +326,31 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
         // property_item->flag & set位
 
         // group_id 冗余信息 不传, property_id 传入.
-        LsfProperty_set(property, property_item->property_id, var);
+        ret = LsfProperty_set(property, property_item->property_id, var);
 
         // 若property为sync模式, 此处回应对端
         if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
+            // urpc_send_async_server(RPC_Server_stub, &(parcel->frame));
+
+            // 完整marshal记录放在payload
+            CLOGD("Put u.uiVal: %d", ret);
+            LsfVariant return_var;
+            LsfVariant_init(&return_var);
+            return_var.variant_type = type_uint;
+            return_var.u.uiVal = ret;
+
+            size_t size;
+            // 写入: marshal记录. payload[4-7] = value;
+            LsfVariantClass_marshal(&return_var,
+                                    (uint8_t *)(& (parcel->frame.rpc.payload[4])), 4, &size);
+            CLOGD("LsfVariantClass_marshal size: %u", size);
+
+            // 写入: marshal记录: type.
+            parcel->frame.rpc.payload[8] = type_uint; 
+            // 之前的数据写入 ->
+            // synchronization & memory barrier. 期望: store
+#pragma flush_memory
+
             urpc_send_async_server(RPC_Server_stub, &(parcel->frame));
         }
 
@@ -516,7 +539,7 @@ int LsfProperty_set(LsfProperty *self, int property_id, LsfVariant *var)
     // onSet方法
     if (self->on_set != NULL) {
         // group_id 冗余信息 不传, property_id 传入.
-        self->on_set(0, property_id, var);
+        return self->on_set(0, property_id, var);
 
         // TODO: onSet 成功/失败 需要后续处理?
     }
