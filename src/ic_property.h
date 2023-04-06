@@ -68,6 +68,8 @@ typedef struct tagLsfPropertyItem {
     // 类型信息放在对象中, 初始化管理表时, 对象尚未建立, 所以暂时记录于此.(看起来有些冗余?)
     int type;
 
+    int group_id;
+
     // 对应的 核间属性 对象
     LsfProperty *property;
 } LsfPropertyItem;
@@ -134,9 +136,9 @@ int LsfProperty_register(LsfProperty *self,
                          LsfProperty_OnSetFunc onset_func,
                          LsfProperty_OnGetFunc onget_func);
 
-int LsfProperty_set(LsfProperty *self, int property_id, LsfVariant *var);
+int LsfProperty_set(LsfProperty *self, int groupd_id, int property_id, LsfVariant *var);
 
-int LsfProperty_get(LsfProperty *self, int property_id, LsfVariant *out_var);
+int LsfProperty_get(LsfProperty *self, int groupd_id, int property_id, LsfVariant *out_var);
 
 // native处理, 在task(约定?)上下文中被调用, onRegisterNotify 复用 onSet()
 int LsfProperty_registerNotify(LsfProperty *self, int property_id, LsfVariant *var);

@@ -192,6 +192,7 @@ int LsfPropertyService_addGroup(int group_id, LsfPropertyConfig *config_array, i
     // 配置表 -> 管理表 逐项填充, 空表, 无实际对象
     for (int i = 0; i < config_count; ++i) {
         // 录入 配置参数
+        property_items[i].group_id = group_id;
         property_items[i].property_id = config_array[i].property_id;
         property_items[i].flag = config_array[i].flag;
         property_items[i].type = config_array[i].type;
@@ -326,7 +327,7 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
         // property_item->flag & set位
 
         // group_id 冗余信息 不传, property_id 传入.
-        ret = LsfProperty_set(property, property_item->property_id, var);
+        ret = LsfProperty_set(property, property_item->group_id, property_item->property_id, var);
 
         // 若property为sync模式, 此处回应对端
         if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
@@ -363,7 +364,7 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
 
         // group_id 冗余信息 不传, property_id 传入.
         // get的variant复用parcel, 统一free.
-        LsfProperty_get(property, property_item->property_id, var);
+        LsfProperty_get(property, property_item->group_id, property_item->property_id, var);
 
         // get回应->part2: variant值
 
@@ -532,14 +533,13 @@ int LsfProperty_register(LsfProperty *self,
 // }
 
 // native处理, 在task(约定?)上下文中被调用, ->onSet()
-int LsfProperty_set(LsfProperty *self, int property_id, LsfVariant *var)
+int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant *var)
 {
     // CLOGD("[api] %s", __FUNCTION__);
 
     // onSet方法
     if (self->on_set != NULL) {
-        // group_id 冗余信息 不传, property_id 传入.
-        return self->on_set(0, property_id, var);
+        return self->on_set(group_id, property_id, var);
 
         // TODO: onSet 成功/失败 需要后续处理?
     }
@@ -565,14 +565,13 @@ int LsfProperty_set(LsfProperty *self, int property_id, LsfVariant *var)
 }
 
 // native处理, 在task(约定?)上下文中被调用, ->onGet()
-int LsfProperty_get(LsfProperty *self, int property_id, LsfVariant *var)
+int LsfProperty_get(LsfProperty *self, int groupd_id, int property_id, LsfVariant *var)
 {
     // CLOGD("[api] %s", __FUNCTION__);
 
     // onGet方法
     if (self->on_get != NULL) {
-        // group_id 冗余信息 不传, property_id 传入.
-        self->on_get(0, property_id, var);
+        self->on_get(groupd_id, property_id, var);
 
         // TODO: onGet 成功/失败 需要后续处理?
     }
