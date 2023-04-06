@@ -2,7 +2,6 @@
 
 #include "venus_log.h"
 
-#include "app_xos_configs.h"
 #include <xtensa/xos.h>
 
 
@@ -47,7 +46,7 @@ RPC_Server_Start()
         if (URPC_SUCCESS == ret) break;
 
         CLOGD("urpc_accept retry.\n");
-        xos_thread_sleep(100 * OS_TICK_CYCLES);
+        xos_thread_sleep_msec(1000);
     }
 
     CLOGD("urpc_accept succeed.\n");
