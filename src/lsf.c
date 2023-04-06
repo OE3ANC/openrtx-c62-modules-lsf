@@ -205,9 +205,9 @@ int lsf_set(int group_id, int property_id, LsfVariant *var)
     // 使用前, (先进行 对象级 连接? 没必要?) 再远程方法调用
 
     // 找到: set它
-    LsfProperty_set(property, group_id, property_id, var);
+    ret = LsfProperty_set(property, group_id, property_id, var);
 
-    return LSF_SUCCESS;
+    return ret;
 }
 
 /**
