@@ -594,21 +594,30 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
     // 属性服务 检索 管理条目
     LsfPropertyItem *property_item;
     int32_t ret = LsfPropertyService_find(group_id, property_id, &property_item);
-    IC_ASSERT(IC_OK == ret);
+    if(IC_OK != ret) {
+        return ret;
+    }
     IC_ASSERT(NULL != property_item->property);
 
     // LSF_PROPERTY_FLAG_SYNC: 需等待对端; 否则返回.
     if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
-        // 等待消息队列的结果
-        BaseType_t result;
-        LsfMsg msg;
-        result = lsf_queue_receive(self->msgQ, & msg, lsf_max_delay);
+        lsf_base_type result;
+        LsfMsg return_msg = {0};
+        result = lsf_queue_receive(self->msgQ, & return_msg, lsf_max_delay);
         IC_ASSERT(lsf_task_pass == result);
 
-        // 必然是
-         if (LSF_MSG_PROPERTY_SET_RESPONSE != msg.id) {
-            IC_ASSERT(false);
+        if (LSF_MSG_PROPERTY_SET_RESPONSE == return_msg.id) {
+            // 可能返回错误码
+            LsfVariant *out_var = (LsfVariant *) return_msg.param;
+
+            CLOGD("set response: {type: %u, value: %u}", out_var->variant_type, out_var->u.uiVal);
+            uint32_t cp_ret = out_var->u.uiVal;
+
+            if (cp_ret != IC_OK) {
+                return cp_ret;
+            }
         }
+
     }
 
     return IC_OK;
@@ -632,6 +641,24 @@ _LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
     // property id 低16位
     int property_id = index & 0xFFFF;
 
+    LsfVariant *new_var = (LsfVariant *) malloc(sizeof(LsfVariant));
+    IC_ASSERT(NULL != new_var);
+    memset(new_var, 0, sizeof(LsfVariant));
+
+    int varType = frame->rpc.payload[8];
+
+    // unmarshal: type单独
+    new_var->variant_type = varType;
+
+    // unmarshal: 按type读取marshal记录
+    if (varType == type_uint) {
+        size_t var_size;
+        // uint32 marshal记录在payload ==> new_var
+
+        LsfVariantClass_unmarshal(new_var,
+                                  (uint8_t *)(& (frame->rpc.payload[4])), 4, &var_size);
+    }
+
     // 属性服务 检索 管理条目
     LsfPropertyItem *property_item;
     int32_t ret = LsfPropertyService_find(group_id, property_id, &property_item);
@@ -641,7 +668,7 @@ _LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
     if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
         LsfMsg msg = {
             .id = LSF_MSG_PROPERTY_SET_RESPONSE,
-            .param = 0,
+            .param = (uint32_t) new_var,
         };
         lsf_base_type os_ret = lsf_queue_send_to_back(property_item->property->msgQ, & msg , 0);
         IC_ASSERT(lsf_task_pass == os_ret);

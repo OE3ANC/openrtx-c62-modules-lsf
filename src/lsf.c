@@ -148,6 +148,7 @@ int lsf_register(int group_id, int property_id,
 
     LsfProperty *property;
 
+    int retry_cnt = 10;
     // 获取 proxy对象
     do {
         // 没找到, 返回出错? 继续查询吧
@@ -156,8 +157,13 @@ int lsf_register(int group_id, int property_id,
 
         if (IC_OK != ret) {
             lsf_task_delay(1000);
+            retry_cnt --;
         }
-    } while (IC_OK != ret);
+    } while (IC_OK != ret && retry_cnt >= 0);
+
+    if (IC_OK != ret) {
+        return ret;
+    }
 
     // 核间属性 配置: 回调方法和运行上下文
     LsfProperty_register(property, group_id, property_id, onnotify_func);
@@ -199,9 +205,9 @@ int lsf_set(int group_id, int property_id, LsfVariant *var)
     // 使用前, (先进行 对象级 连接? 没必要?) 再远程方法调用
 
     // 找到: set它
-    LsfProperty_set(property, group_id, property_id, var);
+    ret = LsfProperty_set(property, group_id, property_id, var);
 
-    return LSF_SUCCESS;
+    return ret;
 }
 
 /**
