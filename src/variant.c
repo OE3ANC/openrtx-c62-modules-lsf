@@ -41,7 +41,10 @@
 
 #include "venus_ap.h"
 
+#undef FLASH_BASE
+#define FLASH_BASE IFLASH_BASE
 #define FLASH_SIZE (128 * 1024 * 1024)
+
 #define PSRAM_SIZE (8 * 1024 * 1024)
 
 #define DATA_RAM_BASE SYS_RAM_BASE
