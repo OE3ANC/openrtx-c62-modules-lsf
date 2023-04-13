@@ -334,7 +334,7 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
             // urpc_send_async_server(RPC_Server_stub, &(parcel->frame));
 
             // 完整marshal记录放在payload
-            CLOGD("Put u.uiVal: %d", ret);
+            // CLOGD("Put u.uiVal: %d", ret);
             LsfVariant return_var;
             LsfVariant_init(&return_var);
             return_var.variant_type = type_uint;
@@ -344,7 +344,7 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
             // 写入: marshal记录. payload[4-7] = value;
             LsfVariantClass_marshal(&return_var,
                                     (uint8_t *)(& (parcel->frame.rpc.payload[4])), 4, &size);
-            CLOGD("LsfVariantClass_marshal size: %u", size);
+            // CLOGD("LsfVariantClass_marshal size: %u", size);
 
             // 写入: marshal记录: type.
             parcel->frame.rpc.payload[8] = type_uint; 
