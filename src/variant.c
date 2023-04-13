@@ -39,7 +39,6 @@
 #include <stdlib.h>
 #include <stdarg.h>
 
-#include "cache.h"
 #include "venus_cp.h"
 
 #define FLASH_SIZE (128 * 1024 * 1024)
@@ -58,7 +57,8 @@
     (addr) + (size) < (base) + (base_size) \
 )
 
-#define aligned(size, align) ((size + align - 1) & ~(align - 1))
+#define aligned_dn(addr, align) ((addr) & ~((align)-1))
+#define aligned_up(addr, align) ((addr + align - 1) & ~(align - 1))
 
 enum pointer_type {
     pointer_flash = 0,
@@ -241,17 +241,22 @@ int LsfVariantClass_marshal(LsfVariant *var, uint8_t *buf, size_t bufSize, size_
         } else if (check_broundary(addr, size, PSRAM_BASE, PSRAM_SIZE)) {
             type = pointer_psram;
             addr = addr - PSRAM_BASE;
-		    xthal_dcache_region_writeback(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
         } else if (check_broundary(addr, size, DATA_RAM_BASE, DATA_RAM_SIZE)) {
             type = pointer_data_ram;
             addr = addr - DATA_RAM_BASE;
-		    xthal_dcache_region_writeback(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
         } else if (check_broundary(addr, size, DRAM1_BASE, DRAM1_SIZE)) {
             type = pointer_dram1;
             addr = addr - DRAM1_BASE;
-		    xthal_dcache_region_writeback(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
         } else {
             return VARIANT_ERROR_PARA_ERROR;
+        }
+
+        if (type == pointer_psram ||
+            type == pointer_data_ram ||
+            type == pointer_dram1) {
+            uint32_t aligned_start = aligned_dn((uint32_t)var->u.pointer.pAddr, CACHE_LINE_SIZE(DCACHE));
+            uint32_t aligned_end = aligned_up((uint32_t)(var->u.pointer.pAddr + size), CACHE_LINE_SIZE(DCACHE));
+            IC_Sharemem_updateAndDetach((void *)aligned_start, aligned_end - aligned_start);
         }
 
         // 写入 pointer.type + pointer.size + pointer.addr
@@ -344,22 +349,27 @@ int LsfVariantClass_unmarshal(LsfVariant *var, uint8_t *buf, size_t bufSize, siz
             check_broundary(PSRAM_BASE + addr, size, PSRAM_BASE, PSRAM_SIZE)) {
             var->u.pointer.size = size;
             var->u.pointer.pAddr = (void *)(PSRAM_BASE + addr);
-            xthal_dcache_region_invalidate(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
             *outSize = sizeof(uint32_t) * 3;
         } else if (type == pointer_data_ram &&
             check_broundary(DATA_RAM_BASE + addr, size, DATA_RAM_BASE, DATA_RAM_SIZE)) {
             var->u.pointer.size = size;
             var->u.pointer.pAddr = (void *)(DATA_RAM_BASE + addr);
-            xthal_dcache_region_invalidate(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
             *outSize = sizeof(uint32_t) * 3;
         } else if (type == pointer_dram1 &&
             check_broundary(DRAM1_BASE + addr, size, DRAM1_BASE, DRAM1_SIZE)) {
             var->u.pointer.size = size;
             var->u.pointer.pAddr = (void *)(DRAM1_BASE + addr);
-            xthal_dcache_region_invalidate(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
             *outSize = sizeof(uint32_t) * 3;
         } else {
             return VARIANT_ERROR_PARA_ERROR;
+        }
+
+        if (type == pointer_psram ||
+            type == pointer_data_ram ||
+            type == pointer_dram1) {
+            uint32_t aligned_start = aligned_dn((uint32_t)var->u.pointer.pAddr, CACHE_LINE_SIZE(DCACHE));
+            uint32_t aligned_end = aligned_up((uint32_t)(var->u.pointer.pAddr + size), CACHE_LINE_SIZE(DCACHE));
+            IC_Sharemem_detach((void *)aligned_start, aligned_end - aligned_start);
         }
 
         break;
