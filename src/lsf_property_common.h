@@ -42,6 +42,7 @@ extern "C" {
 #define LSF_PROPERTY_TYPE_UINT32     (0UL)          ///< 整型值
 #define LSF_PROPERTY_TYPE_BUF        (1UL)          ///< 内存块
 #define LSF_PROPERTY_TYPE_REF        (2UL)          ///< 对象引用
+#define LSF_PROPERTY_TYPE_PTR        (3UL)          ///< 指针
 
 //------------------------------------------------
 

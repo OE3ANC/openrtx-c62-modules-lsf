@@ -39,6 +39,34 @@
 #include <stdlib.h>
 #include <stdarg.h>
 
+#include "cache.h"
+#include "venus_cp.h"
+
+#define FLASH_SIZE (128 * 1024 * 1024)
+#define PSRAM_SIZE (8 * 1024 * 1024)
+
+#define DATA_RAM_BASE 0x20080000
+#define DATA_RAM_SIZE (320 * 1024)
+
+#define DRAM1_BASE DATA_RAM1_BASE
+#define DRAM1_SIZE (768 * 1024)
+
+#define check_broundary(addr, size, base, base_size) ( \
+    (addr) >= (base) && \
+    (addr) < (base) + (base_size) && \
+    (addr) + (size) >= (base) && \
+    (addr) + (size) < (base) + (base_size) \
+)
+
+#define aligned(size, align) ((size + align - 1) & ~(align - 1))
+
+enum pointer_type {
+    pointer_flash = 0,
+    pointer_psram = 1,
+    pointer_data_ram = 2,
+    pointer_dram1 = 3,
+};
+
 //------------------------------------------------
 
 // 核间内存管理
@@ -74,6 +102,13 @@ void LsfVariant_clear(LsfVariant* self)
 
                 IC_Sharemem_detach((void *) self->reserved1, size);
 
+                IC_Allocator_free(g_pFreeer, (void *) self->reserved1);
+            }
+            break;
+
+        case type_pointer:
+            if (self->reserved1 != 0) {
+                IC_Sharemem_detach((void *) self->reserved1, sizeof(uint32_t) * 3);
                 IC_Allocator_free(g_pFreeer, (void *) self->reserved1);
             }
             break;
@@ -119,6 +154,11 @@ size_t LsfVariant_getMarshalSize(LsfVariant* self)
         case type_membuf:
             // memBuf: data's size的长度, data长度
             size = sizeof(size_t) + self->u.memBuf.size;
+            break;
+
+        case type_pointer:
+            // pointer: type + size + addr
+            size = sizeof(uint32_t) * 3;
             break;
 
         default:
@@ -190,6 +230,42 @@ int LsfVariantClass_marshal(LsfVariant *var, uint8_t *buf, size_t bufSize, size_
 
         break;
 
+    case type_pointer: {
+        uint32_t type;
+        uint32_t size = var->u.pointer.size;
+        uint32_t addr = (uint32_t)var->u.pointer.pAddr;
+
+        if (check_broundary(addr, size, FLASH_BASE, FLASH_SIZE)) {
+            type = pointer_flash;
+            addr = addr - FLASH_BASE;
+        } else if (check_broundary(addr, size, PSRAM_BASE, PSRAM_SIZE)) {
+            type = pointer_psram;
+            addr = addr - PSRAM_BASE;
+		    xthal_dcache_region_writeback(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
+        } else if (check_broundary(addr, size, DATA_RAM_BASE, DATA_RAM_SIZE)) {
+            type = pointer_data_ram;
+            addr = addr - DATA_RAM_BASE;
+		    xthal_dcache_region_writeback(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
+        } else if (check_broundary(addr, size, DRAM1_BASE, DRAM1_SIZE)) {
+            type = pointer_dram1;
+            addr = addr - DRAM1_BASE;
+		    xthal_dcache_region_writeback(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
+        } else {
+            return VARIANT_ERROR_PARA_ERROR;
+        }
+
+        // 写入 pointer.type + pointer.size + pointer.addr
+        tempOutSize = sizeof(uint32_t) * 3;
+        if (tempOutSize > bufSize){
+            return VARIANT_ERROR_MEM_INSUFF;
+        }
+        memcpy(buf + sizeof(uint32_t) * 0, &type, sizeof(uint32_t));
+        memcpy(buf + sizeof(uint32_t) * 1, &size, sizeof(uint32_t));
+        memcpy(buf + sizeof(uint32_t) * 2, &addr, sizeof(uint32_t));
+
+        break;
+    }
+
     default:
         return VARIANT_ERROR_TYPE_UNSUP;
     }
@@ -250,6 +326,44 @@ int LsfVariantClass_unmarshal(LsfVariant *var, uint8_t *buf, size_t bufSize, siz
         *outSize = sizeof(uint32_t) + var->u.memBuf.size;
 
         break;
+
+    case type_pointer: {
+        var->reserved1 = (uint32_t)buf;
+
+        uint32_t type, size, addr;
+        memcpy(&type, buf + sizeof(uint32_t) * 0, sizeof(uint32_t));
+        memcpy(&size, buf + sizeof(uint32_t) * 1, sizeof(uint32_t));
+        memcpy(&addr, buf + sizeof(uint32_t) * 2, sizeof(uint32_t));
+
+        if (type == pointer_flash &&
+            check_broundary(FLASH_BASE + addr, size, FLASH_BASE, FLASH_SIZE)) {
+            var->u.pointer.size = size;
+            var->u.pointer.pAddr = (void *)(FLASH_BASE + addr);
+            *outSize = sizeof(uint32_t) * 3;
+        } else if (type == pointer_psram &&
+            check_broundary(PSRAM_BASE + addr, size, PSRAM_BASE, PSRAM_SIZE)) {
+            var->u.pointer.size = size;
+            var->u.pointer.pAddr = (void *)(PSRAM_BASE + addr);
+            xthal_dcache_region_invalidate(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
+            *outSize = sizeof(uint32_t) * 3;
+        } else if (type == pointer_data_ram &&
+            check_broundary(DATA_RAM_BASE + addr, size, DATA_RAM_BASE, DATA_RAM_SIZE)) {
+            var->u.pointer.size = size;
+            var->u.pointer.pAddr = (void *)(DATA_RAM_BASE + addr);
+            xthal_dcache_region_invalidate(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
+            *outSize = sizeof(uint32_t) * 3;
+        } else if (type == pointer_dram1 &&
+            check_broundary(DRAM1_BASE + addr, size, DRAM1_BASE, DRAM1_SIZE)) {
+            var->u.pointer.size = size;
+            var->u.pointer.pAddr = (void *)(DRAM1_BASE + addr);
+            xthal_dcache_region_invalidate(var->u.pointer.pAddr, aligned(size, CACHE_LINE_SIZE(DCACHE)));
+            *outSize = sizeof(uint32_t) * 3;
+        } else {
+            return VARIANT_ERROR_PARA_ERROR;
+        }
+
+        break;
+    }
 
     default:
         return VARIANT_ERROR_TYPE_UNSUP;
