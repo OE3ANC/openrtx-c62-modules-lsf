@@ -64,6 +64,7 @@ typedef enum {
     type_short    = (0x1 << 4),
     type_uint     = (0x1 << 5),
     type_membuf   = (0x1 << 6),
+    type_pointer  = (0x1 << 7),
 } variant_type_t;
 
 typedef struct tagVARIANT {
@@ -81,6 +82,10 @@ typedef struct tagVARIANT {
             size_t  size;
             void    *pData;
         } memBuf;
+        struct {
+            size_t  size;
+            void    *pAddr;
+        } pointer;
     } u;
 } LsfVariant;
 

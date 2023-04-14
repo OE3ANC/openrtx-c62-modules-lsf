@@ -447,7 +447,7 @@ static void _LsfPropertyService_Notify_push_responser(urpc_frame * frame)
         LsfVariantClass_unmarshal(&(parcel->var_arg),
                                   (uint8_t *)(& (frame->rpc.payload[4])), 4, &var_size);
     }
-    else if (varType == type_membuf) {
+    else if (varType == type_membuf || varType == type_pointer) {
         // marshal记录在: payload[4-7]
         void *pShareBlock = (void *) read_u32((uint8_t *)(& (frame->rpc.payload[4])));
 
@@ -564,7 +564,7 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
         // 写入: marshal记录: type.
         frame->rpc.payload[8] = type_uint;
     }
-    else if (var->variant_type == type_membuf) {
+    else if (var->variant_type == type_membuf || var->variant_type == type_pointer) {
         size_t varMarshalSize = LsfVariant_getMarshalSize(var);
 
         void *pShareBlock = IC_Allocator_alloc(g_pAllocator, varMarshalSize);
@@ -580,7 +580,7 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
         // 写入: marshal记录. payload[4-7] = pShareBlock;
         write_u32((uint8_t *)(& (frame->rpc.payload[4])), (uint32_t)pShareBlock);
         // 写入: marshal记录: type.
-        frame->rpc.payload[8] = type_membuf;
+        frame->rpc.payload[8] = var->variant_type;
     }
 
     // TODO: barrier?
@@ -756,7 +756,7 @@ _LsfPropertyService_Get_Async_Responser(urpc_frame * frame)
         LsfVariantClass_unmarshal(new_var,
                                   (uint8_t *)(& (frame->rpc.payload[4])), 4, &var_size);
     }
-    else if (varType == type_membuf) {
+    else if (varType == type_membuf || varType == type_pointer) {
         // marshal记录在: payload[4-7]
         void *pShareBlock = (void *) read_u32((uint8_t *)(& (frame->rpc.payload[4])));
 
