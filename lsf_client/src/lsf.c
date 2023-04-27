@@ -7,6 +7,7 @@
 // 本模块
 #include "ic_common.h"
 #include "ic_property.h"
+#include "ic_funciton.h"
 #include "ic_allocator.h"
 
 // 其他模块
@@ -91,6 +92,7 @@ int lsf_init(void)
 
     // 其中挂接handler
     LsfPropertyService_init();
+    LsfFunctionService_init();
 
     return LSF_SUCCESS;
 }
@@ -274,6 +276,34 @@ int lsf_defaultMsgProc(LsfMsg *msg)
     free(parcel);
 
     return 0;
+}
+
+void lsf_import_functions(uint32_t module_id, const LsfFunctionConfig *configs,
+                          uint32_t config_count)
+{
+    LsfFunctionService_addModule(module_id, configs, config_count);
+}
+
+const LsfFunctionConfig *lsf_get_function(uint32_t module_id,
+                                          uint32_t function_id)
+{
+    const LsfFunctionConfig *config = NULL;
+    LsfFunctionService_getFunction(module_id, function_id, &config);
+    return config;
+}
+
+int lsf_invoke(uint32_t module_id, uint32_t function_id, void *ret, ...)
+{
+    va_list params;
+    va_start(params, ret);
+    int err = lsf_vinvoke(module_id, function_id, ret, params);
+    va_end(params);
+    return err;
+}
+
+int lsf_vinvoke(uint32_t module_id, uint32_t function_id, void *ret, va_list params)
+{
+    return LsfFunctionService_invoke(module_id, function_id, ret, params);
 }
 
 /**

@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 #include "lsf_property_common.h"
+#include "lsf_function_common.h"
 #include "variant.h"
 
 #include <stdint.h>
@@ -79,6 +80,23 @@ int lsf_get(int group_id, int property_id, LsfVariant **out_var);
    - \b -1: function failed
 */
 int lsf_defaultMsgProc(LsfMsg *msg);
+
+/**
+ * @brief 导入函数定义
+ *
+ * @param module_id 模块 ID
+ * @param config 函数定义
+ * @param config_count 函数定义数量
+ */
+void lsf_import_functions(uint32_t module_id, const LsfFunctionConfig *configs,
+                          uint32_t config_count);
+
+const LsfFunctionConfig *lsf_get_function(uint32_t module_id,
+                                          uint32_t function_id);
+
+int lsf_invoke(uint32_t module_id, uint32_t function_id, void *ret, ...);
+
+int lsf_vinvoke(uint32_t module_id, uint32_t function_id, void *ret, va_list params);
 
 /**
   \brief       断开连接ap/cp
