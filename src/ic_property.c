@@ -613,6 +613,8 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
             CLOGD("set response: {type: %u, value: %u}", out_var->variant_type, out_var->u.uiVal);
             uint32_t cp_ret = out_var->u.uiVal;
 
+            free(out_var);
+
             if (cp_ret != IC_OK) {
                 return cp_ret;
             }
