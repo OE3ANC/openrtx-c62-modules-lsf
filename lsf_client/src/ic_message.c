@@ -1,7 +1,7 @@
 #include "ic_message.h"
 #include "urpc_api.h"
-
-#include <stdint.h>
+#include "rpc_client.h"
+#include "ic_proxy.h"
 
 #ifndef NULL
 #define NULL 0
@@ -22,7 +22,7 @@ static void ic_message_urpc_handler(urpc_frame *frame)
 		/* error id */
 	} else {
 		if (ic_message_cbs[id] != NULL) {
-			int r = ic_message_cbs[id](IC_MESSAGE_MSG_TYPE_CMD, frame, 16);
+			int r = ic_message_cbs[id](IC_MESSAGE_MSG_TYPE_CMD, (uint8_t *)frame, 16);
 			if (r) {
 				/* handle error code */
 			}
@@ -78,6 +78,10 @@ int ic_message_init(void)
 		ic_message_ep_handles[i].flag = URPC_FLAG_ASYNC;
 		ic_message_ep_handles[i].handler = ic_message_urpc_handler;
 	}
+
+	RPC_Client_init();
+	IC_Proxy_init();
+	RPC_Client_Start();
 
 #if CONFIG_LSF_CLIENT
 	urpc_client_attach(CONFIG_IC_MESSAGE_EP_ID, ic_message_ep_handles,

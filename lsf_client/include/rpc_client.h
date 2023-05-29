@@ -123,6 +123,17 @@ void RPC_Client_init(void);
 // 启动, 并与Server同步.
 void RPC_Client_Start(void);
 
+typedef enum
+{
+	ap2cp_play_stream_id = 0,
+    cp2ap_record_stream_id,
+    cp2ap_scan_stream_id,
+    cp2ap_xtts_stream_id,
+    cp2ap_trans_stream_id,
+    cp2ap_scan_adjust_stream_id,
+} ic_stream_id_e;
+
+
 #ifdef __cplusplus
 }
 #endif
