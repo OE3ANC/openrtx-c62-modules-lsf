@@ -1,0 +1,12 @@
+config IC_MESSAGE_EP_ID
+    int "ic message urpc endpoint id"
+    default 5
+    help
+       ic message urpc endpoint id
+
+config IC_MESSAGE_ID_MAX
+    int "ic message id max"
+    default 255
+    range 0 255
+    help
+      ic message id max

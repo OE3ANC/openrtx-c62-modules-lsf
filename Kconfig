@@ -1,0 +1,15 @@
+
+choice
+config LSF_CLIENT
+    bool "lsf client"
+
+config LSF_SERVER
+    bool "lsf server"
+
+endchoice
+
+
+
+source "os/Kconfig"
+
+

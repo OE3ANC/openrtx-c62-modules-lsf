@@ -1,0 +1,7 @@
+if(CONFIG_USE_OS_ZEPHYR)
+add_subdirectory(/zephyr)
+elseif(CONFIG_USE_OS_XOS)
+add_subdirectory(/xos)
+elseif(CONFIG_USE_OS_FREERTOS)
+add_subdirectory(/freertos)
+endif()
