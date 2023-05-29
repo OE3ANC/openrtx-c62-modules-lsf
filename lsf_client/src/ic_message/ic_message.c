@@ -1,0 +1,94 @@
+#include "ic_message.h"
+#include "urpc_api.h"
+
+#include <stdint.h>
+
+#ifndef NULL
+#define NULL 0
+#endif
+
+static ic_message_callback_t ic_message_cbs[IC_MESSAGE_ID_MAX] = {0};
+static urpc_handle ic_message_ep_handles[IC_MESSAGE_ID_MAX] = {};
+
+static void ic_message_urpc_handler(urpc_frame *frame)
+{
+	uint8_t id = frame->rpc.dst_id;
+
+	if (id >= IC_MESSAGE_ID_MAX) {
+		/* error invalid id */
+	}
+
+	if (id == 0) {
+		/* error id */
+	} else {
+		if (ic_message_cbs[id] != NULL) {
+			int r = ic_message_cbs[id](IC_MESSAGE_MSG_TYPE_CMD, frame, 16);
+			if (r) {
+				/* handle error code */
+			}
+		}
+	}
+}
+
+
+int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb)
+{
+	if (id >= IC_MESSAGE_ID_MAX) {
+		return IC_MESSAGE_ERR_ID_INVALID;
+	}
+
+	if (ic_message_cbs[id] != NULL) {
+		return IC_MESSAGE_ERR_NOT_NULL;
+	}
+
+	/* lock */
+	ic_message_cbs[id] = cb;
+	/* unlock */
+
+	return IC_MESSAGE_ERR_NONE;
+}
+
+int ic_message_unregister_by_id(uint8_t id)
+{
+	if (id >= IC_MESSAGE_ID_MAX) {
+		return IC_MESSAGE_ERR_ID_INVALID;
+	}
+
+	/* lock */
+	ic_message_cbs[id] = NULL;
+	/* unlock */
+
+	return IC_MESSAGE_ERR_NONE;
+}
+
+int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t len)
+{
+	if (id >= IC_MESSAGE_ID_MAX) {
+		return IC_MESSAGE_ERR_ID_INVALID;
+	}
+
+	return IC_MESSAGE_ERR_NONE;
+}
+
+int ic_message_init(void)
+{
+	uint8_t i;
+
+	for (i = 0; i < IC_MESSAGE_ID_MAX; i++) {
+		ic_message_ep_handles[i].flag = URPC_FLAG_ASYNC;
+		ic_message_ep_handles[i].handler = ic_message_urpc_handler;
+	}
+
+#if CONFIG_LSF_CLIENT
+	urpc_client_attach(CONFIG_IC_MESSAGE_EP_ID, ic_message_ep_handles,
+			   ARRSIZE(ic_message_ep_handles));
+#elif CONFIG_LSF_SERVER
+
+	urpc_server_attach(CONFIG_IC_MESSAGE_EP_ID, ic_message_ep_handles,
+			   ARRSIZE(ic_message_ep_handles));
+#else
+#error lsf config error
+#endif
+
+	return IC_MESSAGE_ERR_NONE;
+}

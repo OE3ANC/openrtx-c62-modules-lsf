@@ -1,0 +1,19 @@
+
+config LSF
+    bool "enable lsf"
+    default n
+    help
+       lsf use or not
+choice
+
+prompt "lsf type"
+
+config LSF_CLIENT
+    bool "lsf client"
+
+config LSF_SERVER
+    bool "lsf server"
+
+endchoice
+
+rsource "./targets/Kconfig"
