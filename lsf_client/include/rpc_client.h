@@ -10,15 +10,108 @@ extern "C" {
 #include <stdint.h>
 #include <stddef.h>
 
-#define RPC_SERVER_EP_1 		(1)
-#define RPC_SERVER_EP_2 		(2)
-#define RPC_SERVER_EP_3 		(3)
-#define RPC_SERVER_EP_PROPERTY 	(4)
+#ifndef RPC_CLIENT_EP_0
+#define RPC_CLIENT_EP_0    0
+#endif
+#ifndef RPC_CLIENT_EP_1
+#define RPC_CLIENT_EP_1    1
+#endif
+#ifndef RPC_CLIENT_EP_2
+#define RPC_CLIENT_EP_2    2
+#endif
+#ifndef RPC_CLIENT_EP_3
+#define RPC_CLIENT_EP_3    3
+#endif
+#ifndef RPC_CLIENT_EP_4
+#define RPC_CLIENT_EP_4    4
+#endif
+#ifndef RPC_CLIENT_EP_5
+#define RPC_CLIENT_EP_5    5
+#endif
+#ifndef RPC_CLIENT_EP_6
+#define RPC_CLIENT_EP_6    6
+#endif
+#ifndef RPC_CLIENT_EP_7
+#define RPC_CLIENT_EP_7    7
+#endif
+#ifndef RPC_CLIENT_EP_8
+#define RPC_CLIENT_EP_8    8
+#endif
+#ifndef RPC_CLIENT_EP_9
+#define RPC_CLIENT_EP_9    9
+#endif
+#ifndef RPC_CLIENT_EP_10
+#define RPC_CLIENT_EP_10    10
+#endif
+#ifndef RPC_CLIENT_EP_11
+#define RPC_CLIENT_EP_11    11
+#endif
+#ifndef RPC_CLIENT_EP_12
+#define RPC_CLIENT_EP_12    12
+#endif
+#ifndef RPC_CLIENT_EP_13
+#define RPC_CLIENT_EP_13    13
+#endif
+#ifndef RPC_CLIENT_EP_14
+#define RPC_CLIENT_EP_14    14
+#endif
+#ifndef RPC_CLIENT_EP_15
+#define RPC_CLIENT_EP_15    15
+#endif
 
-#define RPC_CLIENT_EP_1 		(1)
-#define RPC_CLIENT_EP_2 		(2)
-#define RPC_CLIENT_EP_3 		(3)
-#define RPC_CLIENT_EP_PROPERTY 	(4)
+
+#ifndef RPC_SERVER_EP_0
+#define RPC_SERVER_EP_0    0
+#endif
+#ifndef RPC_SERVER_EP_1
+#define RPC_SERVER_EP_1    1
+#endif
+#ifndef RPC_SERVER_EP_2
+#define RPC_SERVER_EP_2    2
+#endif
+#ifndef RPC_SERVER_EP_3
+#define RPC_SERVER_EP_3    3
+#endif
+#ifndef RPC_SERVER_EP_4
+#define RPC_SERVER_EP_4    4
+#endif
+#ifndef RPC_SERVER_EP_5
+#define RPC_SERVER_EP_5    5
+#endif
+#ifndef RPC_SERVER_EP_6
+#define RPC_SERVER_EP_6    6
+#endif
+#ifndef RPC_SERVER_EP_7
+#define RPC_SERVER_EP_7    7
+#endif
+#ifndef RPC_SERVER_EP_8
+#define RPC_SERVER_EP_8    8
+#endif
+#ifndef RPC_SERVER_EP_9
+#define RPC_SERVER_EP_9    9
+#endif
+#ifndef RPC_SERVER_EP_10
+#define RPC_SERVER_EP_10    10
+#endif
+#ifndef RPC_SERVER_EP_11
+#define RPC_SERVER_EP_11    11
+#endif
+#ifndef RPC_SERVER_EP_12
+#define RPC_SERVER_EP_12    12
+#endif
+#ifndef RPC_SERVER_EP_13
+#define RPC_SERVER_EP_13    13
+#endif
+#ifndef RPC_SERVER_EP_14
+#define RPC_SERVER_EP_14    14
+#endif
+#ifndef RPC_SERVER_EP_15
+#define RPC_SERVER_EP_15    15
+#endif
+
+
+#define RPC_SERVER_EP_PROPERTY 	RPC_SERVER_EP_4
+#define RPC_CLIENT_EP_PROPERTY 	RPC_CLIENT_EP_4
 
 // 声明供外部引用, 直接操作, 避免api封装
 extern urpc_client_stub* RPC_Client_stub;
