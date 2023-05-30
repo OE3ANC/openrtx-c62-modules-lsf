@@ -41,9 +41,9 @@ int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb)
 		return IC_MESSAGE_ERR_NOT_NULL;
 	}
 
-	/* lock */
+	lsf_task_enter_critcal();
 	ic_message_cbs[id] = cb;
-	/* unlock */
+	lsf_task_exit_critcal();
 
 	return IC_MESSAGE_ERR_NONE;
 }
@@ -54,9 +54,9 @@ int ic_message_unregister_by_id(uint8_t id)
 		return IC_MESSAGE_ERR_ID_INVALID;
 	}
 
-	/* lock */
+	lsf_task_enter_critcal();
 	ic_message_cbs[id] = NULL;
-	/* unlock */
+	lsf_task_exit_critcal();
 
 	return IC_MESSAGE_ERR_NONE;
 }
@@ -73,6 +73,11 @@ int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t l
 int ic_message_init(void)
 {
 	uint8_t i;
+	static uint8_t ic_message_inited = 0;
+
+	if (ic_message_inited) {
+		return IC_MESSAGE_ERR_INITED;
+	}
 
 	for (i = 0; i < IC_MESSAGE_ID_MAX; i++) {
 		ic_message_ep_handles[i].flag = URPC_FLAG_ASYNC;
@@ -93,6 +98,8 @@ int ic_message_init(void)
 #else
 #error lsf config error
 #endif
+
+	ic_message_inited = 1;
 
 	return IC_MESSAGE_ERR_NONE;
 }
