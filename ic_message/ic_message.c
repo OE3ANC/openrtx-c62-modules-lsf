@@ -1,10 +1,23 @@
 #include "ic_message.h"
 #include "urpc_api.h"
+#include <string.h>
+
+#if CONFIG_LSF_CLIENT
 #include "rpc_client.h"
 #include "ic_proxy.h"
+#elif CONFIG_LSF_SERVER
+#include "ic_service.h"
+#include "rpc_server.h"
+#endif
 
 #ifndef NULL
 #define NULL 0
+#endif
+
+#if CONFIG_LSF_OS_XOS
+/* FIXME: */
+#define lsf_task_enter_critcal()
+#define lsf_task_exit_critcal()
 #endif
 
 static ic_message_callback_t ic_message_cbs[IC_MESSAGE_ID_MAX] = {0};
@@ -13,7 +26,6 @@ static urpc_handle ic_message_ep_handles[IC_MESSAGE_ID_MAX] = {};
 static void ic_message_urpc_handler(urpc_frame *frame)
 {
 	uint8_t id = frame->rpc.dst_id;
-
 	if (id >= IC_MESSAGE_ID_MAX) {
 		/* error invalid id */
 	}
@@ -29,7 +41,6 @@ static void ic_message_urpc_handler(urpc_frame *frame)
 		}
 	}
 }
-
 
 int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb)
 {
@@ -63,10 +74,38 @@ int ic_message_unregister_by_id(uint8_t id)
 
 int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t len)
 {
+	urpc_frame frame[16] = { 0 };
+	int r;
 	if (id >= IC_MESSAGE_ID_MAX) {
 		return IC_MESSAGE_ERR_ID_INVALID;
 	}
 
+	if (len > 10 || msg == NULL ) {
+		return IC_MESSAGE_ERR_PARAM_INVALID;
+	}
+
+	frame->header.eps = CONFIG_IC_MESSAGE_EP_ID;
+	if (type == IC_MESSAGE_MSG_TYPE_EVT) {
+		frame->rpc.dst_id = id;
+		frame->rpc.src_id = id;
+	} else if (type == IC_MESSAGE_MSG_TYPE_CMD) {
+		frame->rpc.dst_id = id;
+		frame->rpc.src_id = id;
+		/* TODO: FIX ME */
+	} else {
+		return IC_MESSAGE_ERR_PARAM_INVALID;
+	}
+
+	memcpy(&frame->rpc.payload[0], msg, len);
+
+#if CONFIG_LSF_CLIENT
+	r = urpc_send_async_client(RPC_Client_stub, (urpc_frame *)&frame);
+#elif CONFIG_LSF_SERVER
+	r = urpc_push_event_server(RPC_Server_stub, (urpc_frame *)&frame);
+#endif
+	if (r) {
+		return IC_MESSAGE_ERR_URPC;
+	}
 	return IC_MESSAGE_ERR_NONE;
 }
 
@@ -84,14 +123,17 @@ int ic_message_init(void)
 		ic_message_ep_handles[i].handler = ic_message_urpc_handler;
 	}
 
+#if CONFIG_LSF_CLIENT
 	RPC_Client_init();
 	IC_Proxy_init();
 	RPC_Client_Start();
 
-#if CONFIG_LSF_CLIENT
 	urpc_client_attach(CONFIG_IC_MESSAGE_EP_ID, ic_message_ep_handles,
 			   ARRSIZE(ic_message_ep_handles));
 #elif CONFIG_LSF_SERVER
+	RPC_Server_init();
+	RPC_Server_Start();
+	IC_Service_init();
 
 	urpc_server_attach(CONFIG_IC_MESSAGE_EP_ID, ic_message_ep_handles,
 			   ARRSIZE(ic_message_ep_handles));
