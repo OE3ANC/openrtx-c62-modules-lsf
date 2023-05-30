@@ -8,7 +8,7 @@
 urpc_server_stub* RPC_Server_stub = NULL;
 
 // 预留空槽, 在register-service和建立register-remoteObj时填充
-urpc_endpoint RPC_Server_eps[] = {
+urpc_endpoint RPC_Server_eps[15] = {
         //end point 0, reserve for RPC
         {NULL, 0, URPC_DESC("ctrl_s")},
         //end point 1
