@@ -14,6 +14,11 @@
 #define NULL 0
 #endif
 
+#ifndef CONFIG_IC_MESSAGE_EP_ID
+#error The value of CONFIG_IC_MESSAGE_EP_ID is not defined, uncomment this line to use the default value.
+#define CONFIG_IC_MESSAGE_EP_ID 5
+#endif
+
 #if CONFIG_LSF_OS_XOS
 /* FIXME: */
 #define lsf_task_enter_critcal()
