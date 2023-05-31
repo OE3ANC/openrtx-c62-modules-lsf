@@ -8,15 +8,17 @@
 #elif CONFIG_LSF_SERVER
 #include "ic_service.h"
 #include "rpc_server.h"
+#else
+#error lsf type not configured
 #endif
 
 #ifndef NULL
 #define NULL 0
 #endif
 
-#ifndef CONFIG_IC_MESSAGE_EP_ID
-#error The value of CONFIG_IC_MESSAGE_EP_ID is not defined, uncomment this line to use the default value.
-#define CONFIG_IC_MESSAGE_EP_ID 5
+#ifndef CONFIG_LSF_IC_MESSAGE_EP_ID
+#error The value of CONFIG_LSF_IC_MESSAGE_EP_ID is not defined, uncomment this line to use the default value.
+#define CONFIG_LSF_IC_MESSAGE_EP_ID 5
 #endif
 
 #if CONFIG_LSF_OS_XOS
@@ -89,7 +91,7 @@ int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t l
 		return IC_MESSAGE_ERR_PARAM_INVALID;
 	}
 
-	frame->header.eps = CONFIG_IC_MESSAGE_EP_ID;
+	frame->header.eps = CONFIG_LSF_IC_MESSAGE_EP_ID;
 	if (type == IC_MESSAGE_MSG_TYPE_EVT) {
 		frame->rpc.dst_id = id;
 		frame->rpc.src_id = id;
@@ -133,14 +135,14 @@ int ic_message_init(void)
 	IC_Proxy_init();
 	RPC_Client_Start();
 
-	urpc_client_attach(CONFIG_IC_MESSAGE_EP_ID, ic_message_ep_handles,
+	urpc_client_attach(CONFIG_LSF_IC_MESSAGE_EP_ID, ic_message_ep_handles,
 			   ARRSIZE(ic_message_ep_handles));
 #elif CONFIG_LSF_SERVER
 	RPC_Server_init();
 	RPC_Server_Start();
 	IC_Service_init();
 
-	urpc_server_attach(CONFIG_IC_MESSAGE_EP_ID, ic_message_ep_handles,
+	urpc_server_attach(CONFIG_LSF_IC_MESSAGE_EP_ID, ic_message_ep_handles,
 			   ARRSIZE(ic_message_ep_handles));
 #else
 #error lsf config error

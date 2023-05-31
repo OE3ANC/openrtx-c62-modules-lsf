@@ -17,3 +17,4 @@ config LSF_SERVER
 endchoice
 
 rsource "./targets/Kconfig"
+rsource "./ic_message/Kconfig"
