@@ -29,8 +29,9 @@ typedef int BOOL;
 typedef int FIFO_SIZE_T;                // optional: some signed type
 #define FIFO_T ICStreamFifo          // optional, name of queue type
 typedef uint8_t FIFO_CELL_T;           // true unit in fifo = byte
-#define FIFO_NO_DS
-#include "fifo/fifo.h"
+
+#include "./fifo/fifo.h"
+
 //------------------------------------------------------------
 
 // 对象的核间共享部分, 用于传递对象时, 核间直接内存地址映射
@@ -148,6 +149,7 @@ int ICStream_Producer_releaseFrame(ICStream *self, void *in_frame);
 
 int ICStream_Producer_commitRemote(ICStream *self);
 
+
 // Consumer: 按frame ------------------------------------------------------------
 int ICStream_Consumer_syncWithProducer(ICStream *self);
 
@@ -162,6 +164,8 @@ int ICStream_Consumer_acquireFrame(ICStream *self, void **out_frameBuf);
 int ICStream_Consumer_releaseFrame(ICStream *self, void *in_buffer);
 
 int ICStream_Consumer_commitRemote(ICStream *self);
+
+void ics_stream_init(void);
 
 #ifdef __cplusplus
 }

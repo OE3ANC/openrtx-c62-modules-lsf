@@ -8,13 +8,19 @@ extern "C" {
 #include "ic_common.h"
 
 // 平台
-#include "lsf_os_port_internal.h"
+//#include "FreeRTOS.h"
+//#include "task.h" del@
+//#include "semphr.h"
 
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
 
+#ifndef ARRSIZE
+#define ARRSIZE(ARR)		    (sizeof(ARR) / sizeof(ARR[0]))
+#endif
+// #define ARRSIZE(arr)            (sizeof(arr)/sizeof(arr[0]))
 //------------------------------------------------------------
 // ICStreamFifo FIFO配置
 #define MACROS_TO_INLINES
@@ -25,7 +31,6 @@ typedef int BOOL;
 typedef int FIFO_SIZE_T;                // optional: some signed type
 #define FIFO_T ICStreamFifo          // optional, name of queue type
 typedef uint8_t FIFO_CELL_T;           // true unit in fifo = byte
-#define FIFO_NO_DS
 #include "fifo/fifo.h"
 //------------------------------------------------------------
 
@@ -87,13 +92,14 @@ struct _ICStream {
     struct ICStreamShare *share;
 
     union {
+        
         // 对象的单核consumer私有部分
         // 远程同步信号量: 数据帧数量. 本端consumer等待, 由对端通知唤醒.
-        lsf_sem_t sema_consumerDataFrames;
+        struct k_sem* sema_consumerDataFrames;
 
         // 对象的单核producer私有部分
         // 远程同步信号量: 空帧数量. 本端producer等待, 由对端通知唤醒.
-        lsf_sem_t sema_producerEmptyFrames;
+        struct k_sem* sema_producerEmptyFrames;
     };
 };
 
