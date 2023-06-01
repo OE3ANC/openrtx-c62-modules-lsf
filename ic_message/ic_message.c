@@ -35,7 +35,12 @@ static urpc_handle ic_message_ep_handles[IC_MESSAGE_ID_MAX] = {};
 static void ic_message_urpc_handler(urpc_frame *frame)
 {
 	uint8_t id = frame->rpc.dst_id;
+	
+#if CONFIG_LSF_CLIENT
+	printk("ic message recv, id:%d", id);
+#else
 	TRACE("ic message recv, id:%d", id);
+#endif
 	if (id >= IC_MESSAGE_ID_MAX) {
 		/* error invalid id */
 	}
@@ -62,8 +67,6 @@ int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb)
 		return IC_MESSAGE_ERR_NOT_NULL;
 	}
 
-	TRACE("ic message register, id:%d", id);
-
 	lsf_task_enter_critcal();
 	ic_message_cbs[id] = cb;
 	lsf_task_exit_critcal();
@@ -88,8 +91,7 @@ int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t l
 {
 	urpc_frame frame[16] = { 0 };
 
-	TRACE("ic message send, id:%d", id);
-	int r;
+	int r = 0;
 	if (id >= IC_MESSAGE_ID_MAX) {
 		return IC_MESSAGE_ERR_ID_INVALID;
 	}
@@ -114,8 +116,9 @@ int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t l
 	
 #if CONFIG_LSF_CLIENT
 	r = urpc_send_async_client(RPC_Client_stub, (urpc_frame *)&frame);
-	printk("ic_message_msg_send_by_id, id:%d, r:%d\n", id, r);
+	printk("ic message send, id:%d, r:%d\n", id, r);
 #elif CONFIG_LSF_SERVER
+	TRACE("ic message send, id:%d, r:%d\n", id, r);
 	r = urpc_push_event_server(RPC_Server_stub, (urpc_frame *)&frame);
 #endif
 	if (r) {
