@@ -7,6 +7,7 @@ file(
     SRCS 
     ${LSF_ROOT_PATH}/lsf_server/src/*.c
     ${LSF_ROOT_PATH}/ic_message/ic_message.c
+    ./ic_stream/ic_stream_producer.c
     )
 target_sources(lsf_server PRIVATE ${SRCS})
 

@@ -107,6 +107,7 @@ int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t l
 
 #if CONFIG_LSF_CLIENT
 	r = urpc_send_async_client(RPC_Client_stub, (urpc_frame *)&frame);
+	printk("ic_message_msg_send_by_id, id:%d, r:%d\n", id, r);
 #elif CONFIG_LSF_SERVER
 	r = urpc_push_event_server(RPC_Server_stub, (urpc_frame *)&frame);
 #endif
