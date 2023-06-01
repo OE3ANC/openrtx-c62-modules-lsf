@@ -29,7 +29,9 @@ typedef int BOOL;
 typedef int FIFO_SIZE_T;                // optional: some signed type
 #define FIFO_T ICStreamFifo          // optional, name of queue type
 typedef uint8_t FIFO_CELL_T;           // true unit in fifo = byte
-#include "fifo.h"
+
+#include "./fifo/fifo.h"
+
 //------------------------------------------------------------
 
 // 对象的核间共享部分, 用于传递对象时, 核间直接内存地址映射

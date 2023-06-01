@@ -5,7 +5,11 @@ add_library(lsf_server STATIC)
 file(
     GLOB
     SRCS 
-    ${LSF_ROOT_PATH}/lsf_server/src/*.c
+    ${LSF_ROOT_PATH}/lsf_server/src/ic_fence.c
+    ${LSF_ROOT_PATH}/lsf_server/src/ic_allocator.c
+    ${LSF_ROOT_PATH}/lsf_server/src/rpc_server.c
+    ${LSF_ROOT_PATH}/lsf_server/src/ic_service.c
+
     ${LSF_ROOT_PATH}/ic_message/ic_message.c
     ./ic_stream/ic_stream_producer.c
     )

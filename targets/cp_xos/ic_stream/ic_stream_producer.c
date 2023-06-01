@@ -5,7 +5,6 @@
 
 // 其他模块
 #include "rpc_server.h"
-#include "appinc.h"
 
 // 平台
 #include <xtensa/hal.h>
@@ -18,7 +17,9 @@
 #include <stdbool.h>
 
 #include "app_trace.h"
-#include "task_stream.h"
+
+#include "venus_log.h"
+
 
 //------------------------------------------------
 int Consumer_dataFramesIncrement_handler_Count = 0;
@@ -820,7 +821,6 @@ void a2c_producer_frame_release(urpc_frame *frame)
 	uint32_t addr = frame->rpc.shobj.addr;
 	
 	//CLOGI("a2c_put_addr = %0x",addr);
-	c2a_producer_frame_put(addr);
 }
 
 void a2c_consumer_frame_release(urpc_frame *frame)
@@ -828,7 +828,6 @@ void a2c_consumer_frame_release(urpc_frame *frame)
 	uint32_t addr = frame->rpc.shobj.addr;
 	uint32_t frame_size = frame->rpc.shobj.size;
 	//CLOGI("a2c_put_addr = %0x frame_size =%d",addr,frame_size);
-	a2c_consumer_frame_put(addr,frame_size);
 }
 
 static urpc_handle rpc_ep_handles[] = {
@@ -843,5 +842,5 @@ static urpc_handle rpc_ep_handles[] = {
 
 void ics_stream_init(void)
 {
-    urpc_server_attach(RPC_SERVER_EP_5, rpc_ep_handles, ARRSIZE(rpc_ep_handles));
+
 }
