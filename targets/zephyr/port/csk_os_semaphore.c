@@ -66,9 +66,7 @@ BaseType_t xSemaphoreTake( SemaphoreHandle_t xSemaphore, TickType_t xTicksToWait
 {
 	z_sem_t *z_sem = xSemaphore;
     k_timeout_t timeout = Z_TIMEOUT_TICKS(xTicksToWait);
-	printk("xSemaphoreTake %p, timeout %d\n", xSemaphore, timeout);
 	int ret = k_sem_take(z_sem->sem, timeout);
-	printk("xSemaphoreTake ret:%d\n", ret);
 	if (ret != 0) {
 		return false;
 	}
@@ -78,7 +76,6 @@ BaseType_t xSemaphoreTake( SemaphoreHandle_t xSemaphore, TickType_t xTicksToWait
 BaseType_t xSemaphoreGive( SemaphoreHandle_t xSemaphore )
 {
 	z_sem_t *z_sem = xSemaphore;
-	printk("xSemaphoreGive %p\n", xSemaphore);
 	k_sem_give(z_sem->sem);
 	return true;
 }

@@ -105,32 +105,32 @@ _icstream_err_handle(urpc_frame* frame)
 
 //yingyang
 extern void acapture_get_frame(uint32_t address, uint32_t len);
-static void c2a_producer_frames_push(urpc_frame *frame)
-{
-	__unused int objID = frame->rpc.payload[9];
+// static void c2a_producer_frames_push(urpc_frame *frame)
+// {
+// 	__unused int objID = frame->rpc.payload[9];
 	
-    //LOGD("frame_addr = %p frame_size = %d",frame_addr,frame_size);
-    /* del@
-	c2a_put_audio_frame(frame_addr,frame_size);
-     */
-#if CONFIG_GCL_RECORD
-	uint32_t frame_addr = read_u32(&(frame->rpc.payload[0]));   // 读取Share地址. 参数定义: 起始0的uint32.
-    uint32_t frame_size = read_u32(&(frame->rpc.payload[4]));     // 读取: 小(bytes). 参数定义: 起始4的uint32.
-    acapture_get_frame(frame_addr, frame_size);
-#endif
-}
+//     //LOGD("frame_addr = %p frame_size = %d",frame_addr,frame_size);
+//     /* del@
+// 	c2a_put_audio_frame(frame_addr,frame_size);
+//      */
+// #if CONFIG_GCL_RECORD
+// 	uint32_t frame_addr = read_u32(&(frame->rpc.payload[0]));   // 读取Share地址. 参数定义: 起始0的uint32.
+//     uint32_t frame_size = read_u32(&(frame->rpc.payload[4]));     // 读取: 小(bytes). 参数定义: 起始4的uint32.
+//     acapture_get_frame(frame_addr, frame_size);
+// #endif
+// }
 
-static void c2a_empty_frames_push(urpc_frame *frame)
-{
-	__unused int objID = frame->rpc.payload[9];
+// static void c2a_empty_frames_push(urpc_frame *frame)
+// {
+// 	__unused int objID = frame->rpc.payload[9];
 	
-	__unused uint32_t frame_addr = read_u32(&(frame->rpc.payload[0]));   // 读取Share地址. 参数定义: 起始0的uint32.
-    __unused uint32_t frame_size = read_u32(&(frame->rpc.payload[4]));     // 读取: 小(bytes). 参数定义: 起始4的uint32.
-    //LOGD("frame_addr = %p frame_size = %d",frame_addr,frame_size);
-    /* del@
-	c2a_release_audio_frame(frame_addr,frame_size);
-     */
-}
+// 	__unused uint32_t frame_addr = read_u32(&(frame->rpc.payload[0]));   // 读取Share地址. 参数定义: 起始0的uint32.
+//     __unused uint32_t frame_size = read_u32(&(frame->rpc.payload[4]));     // 读取: 小(bytes). 参数定义: 起始4的uint32.
+//     //LOGD("frame_addr = %p frame_size = %d",frame_addr,frame_size);
+//     /* del@
+// 	c2a_release_audio_frame(frame_addr,frame_size);
+//      */
+// }
 
 // \------------------------------------------------------------
 
@@ -157,15 +157,15 @@ _ICStream_Class_init(void)
     RPC_Client_eps[RPC_CLIENT_EP_2].handles_cnt =
         sizeof(_rpc_client_ep2_handles) / sizeof(urpc_handle);
 
-    static urpc_handle rpc_client_handles[] = {
-            [0] = {.desc = URPC_DESC("ep5.0"), .flag = URPC_FLAG_ASYNC, .handler = _icstream_err_handle},
-            [1] = {.desc = URPC_DESC("ep5.1"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_dataFramesIncrement_push_responser},
-            [2] = {.desc = URPC_DESC("ep5.2"), .flag = URPC_FLAG_ASYNC, .handler = NULL},
-            [3] = {.desc = URPC_DESC("ep5.3"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_emptyFramesIncrement_push_responser},
-            [4] = {.desc = URPC_DESC("ep5.4"), .flag = URPC_FLAG_ASYNC, .handler = NULL},
-			[5] = {.desc = URPC_DESC("ep5.5"), .flag = URPC_FLAG_ASYNC, .handler = c2a_producer_frames_push},
-			[6] = {.desc = URPC_DESC("ep5.6"), .flag = URPC_FLAG_ASYNC, .handler = c2a_empty_frames_push},
-    };
+    // static urpc_handle rpc_client_handles[] = {
+    //         [0] = {.desc = URPC_DESC("ep5.0"), .flag = URPC_FLAG_ASYNC, .handler = _icstream_err_handle},
+    //         [1] = {.desc = URPC_DESC("ep5.1"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_dataFramesIncrement_push_responser},
+    //         [2] = {.desc = URPC_DESC("ep5.2"), .flag = URPC_FLAG_ASYNC, .handler = NULL},
+    //         [3] = {.desc = URPC_DESC("ep5.3"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_emptyFramesIncrement_push_responser},
+    //         [4] = {.desc = URPC_DESC("ep5.4"), .flag = URPC_FLAG_ASYNC, .handler = NULL},
+	// 		[5] = {.desc = URPC_DESC("ep5.5"), .flag = URPC_FLAG_ASYNC, .handler = c2a_producer_frames_push},
+	// 		[6] = {.desc = URPC_DESC("ep5.6"), .flag = URPC_FLAG_ASYNC, .handler = c2a_empty_frames_push},
+    // };
     // urpc_client_attach(RPC_CLIENT_EP_5, rpc_client_handles, ARRAY_SIZE(rpc_client_handles));
 
     return 0;
