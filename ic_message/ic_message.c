@@ -13,7 +13,6 @@
 #error lsf type not configured
 #endif
 
-
 #ifndef NULL
 #define NULL 0
 #endif
@@ -29,8 +28,8 @@
 #define lsf_task_exit_critcal()
 #endif
 
-static ic_message_callback_t ic_message_cbs[IC_MESSAGE_ID_MAX] = {0};
-static urpc_handle ic_message_ep_handles[IC_MESSAGE_ID_MAX] = {};
+static ic_message_handle_info_t handle_infos[IC_MESSAGE_ID_MAX] = {0};
+static urpc_handle ic_message_ep_handles[IC_MESSAGE_ID_MAX] = {0};
 
 static void ic_message_urpc_handler(urpc_frame *frame)
 {
@@ -48,8 +47,12 @@ static void ic_message_urpc_handler(urpc_frame *frame)
 	if (id == 0) {
 		/* error id */
 	} else {
-		if (ic_message_cbs[id] != NULL) {
-			int r = ic_message_cbs[id](IC_MESSAGE_MSG_TYPE_CMD, (uint8_t *)frame, 16);
+		if (handle_infos[id].cb != NULL) {
+			ic_message_msg_info_t msg;
+			msg.len = 10;
+			msg.msg_type = IC_MESSAGE_MSG_TYPE_CMD;
+			msg.msg = &frame->rpc.payload[0];
+			int r = ((ic_message_callback_t)handle_infos[id].cb)(&handle_infos[id], &msg);
 			if (r) {
 				/* handle error code */
 			}
@@ -57,31 +60,20 @@ static void ic_message_urpc_handler(urpc_frame *frame)
 	}
 }
 
-int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb)
+int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb, void *user_datas)
 {
 	if (id >= IC_MESSAGE_ID_MAX) {
 		return IC_MESSAGE_ERR_ID_INVALID;
 	}
 
-	if (ic_message_cbs[id] != NULL) {
+	if (handle_infos[id].cb != NULL) {
 		return IC_MESSAGE_ERR_NOT_NULL;
 	}
 
 	lsf_task_enter_critcal();
-	ic_message_cbs[id] = cb;
-	lsf_task_exit_critcal();
-
-	return IC_MESSAGE_ERR_NONE;
-}
-
-int ic_message_unregister_by_id(uint8_t id)
-{
-	if (id >= IC_MESSAGE_ID_MAX) {
-		return IC_MESSAGE_ERR_ID_INVALID;
-	}
-
-	lsf_task_enter_critcal();
-	ic_message_cbs[id] = NULL;
+	handle_infos[id].cb = cb;
+	handle_infos[id].id = id;
+	handle_infos[id].user_dastas = user_datas;
 	lsf_task_exit_critcal();
 
 	return IC_MESSAGE_ERR_NONE;
@@ -101,6 +93,7 @@ int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t l
 	}
 
 	frame->header.eps = CONFIG_LSF_IC_MESSAGE_EP_ID;
+
 	if (type == IC_MESSAGE_MSG_TYPE_EVT) {
 		frame->rpc.dst_id = id;
 		frame->rpc.src_id = id;
