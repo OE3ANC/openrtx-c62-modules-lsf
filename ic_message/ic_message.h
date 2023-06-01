@@ -12,6 +12,7 @@ enum {
 	IC_MESSAGE_ID_RESERVE_1,
 	IC_MESSAGE_ID_RESERVE_2,
 	IC_MESSAGE_ID_RESERVE_3,
+	IC_MESSAGE_ID_INNER_CONN, /* Do not touch this id */
 	IC_MESSAGE_ID_OCR,
 	IC_MESSAGE_ID_STREAM,
 	IC_MESSAGE_ID_COMMON,
@@ -23,6 +24,7 @@ enum {
 	IC_MESSAGE_ID_CSP,
 	IC_MESSAGE_ID_WSP,
 	IC_MESSAGE_ID_COMP_RES,
+	IC_MESSAGE_ID_SPD,
 	IC_MESSAGE_ID_MAX,
 };
 
@@ -37,6 +39,7 @@ typedef struct ic_message_handle_info {
 	void *user_dastas;
 	void *cb;
 	uint8_t id;
+	uint8_t remote_conn;
 } ic_message_handle_info_t;
 
 typedef struct ic_message_msg_info {
@@ -49,7 +52,8 @@ typedef int32_t (*ic_message_callback_t)(ic_message_handle_info_t *, ic_message_
 
 int ic_message_init();
 int ic_message_register_by_id(uint8_t service_id, ic_message_callback_t cb, void *user_datas);
-int ic_message_msg_send_by_id(uint8_t service_id, uint8_t type, uint8_t *msg, uint32_t len);
+int ic_message_msg_send_by_id(uint8_t service_id, uint8_t type, void *msg, uint32_t len);
+uint8_t ic_message_remote_is_connected(uint8_t id);
 
 enum {
     IC_MESSAGE_ERR_NONE = 0,
@@ -58,6 +62,7 @@ enum {
     IC_MESSAGE_ERR_PARAM_INVALID,
     IC_MESSAGE_ERR_INITED,
     IC_MESSAGE_ERR_URPC,
+    IC_MESSAGE_ERR_REMOTE_NOT_CONN,
 };
 
 #endif

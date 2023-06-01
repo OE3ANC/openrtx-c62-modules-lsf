@@ -22,41 +22,46 @@
 #define CONFIG_LSF_IC_MESSAGE_EP_ID 5
 #endif
 
+#if CONFIG_LSF_IC_MESSAGE_LOG
+
+#endif
+
 #if CONFIG_LSF_OS_XOS
 /* FIXME: */
 #define lsf_task_enter_critcal()
 #define lsf_task_exit_critcal()
 #endif
 
+typedef struct ic_message_inner_conn_data {
+	uint8_t id;
+} __attribute__ ((__packed__)) ic_message_inner_conn_data_t;
+
 static ic_message_handle_info_t handle_infos[IC_MESSAGE_ID_MAX] = {0};
 static urpc_handle ic_message_ep_handles[IC_MESSAGE_ID_MAX] = {0};
+
+static void ic_message_inner_conn_msg_send(uint8_t id)
+{
+	ic_message_inner_conn_data_t data = {
+		.id = id,
+	};
+
+	(void)ic_message_msg_send_by_id(IC_MESSAGE_ID_INNER_CONN, IC_MESSAGE_MSG_TYPE_CMD, &data, sizeof(data));
+}
 
 static void ic_message_urpc_handler(urpc_frame *frame)
 {
 	uint8_t id = frame->rpc.dst_id;
-	
-#if CONFIG_LSF_CLIENT
-	printk("ic message recv, id:%d", id);
-#else
-	TRACE("ic message recv, id:%d", id);
-#endif
+
 	if (id >= IC_MESSAGE_ID_MAX) {
 		/* error invalid id */
 	}
 
-	if (id == 0) {
-		/* error id */
-	} else {
-		if (handle_infos[id].cb != NULL) {
-			ic_message_msg_info_t msg;
-			msg.len = 10;
-			msg.msg_type = IC_MESSAGE_MSG_TYPE_CMD;
-			msg.msg = &frame->rpc.payload[0];
-			int r = ((ic_message_callback_t)handle_infos[id].cb)(&handle_infos[id], &msg);
-			if (r) {
-				/* handle error code */
-			}
-		}
+	if (handle_infos[id].cb != NULL) {
+		ic_message_msg_info_t msg;
+		msg.len = 10;
+		msg.msg_type = IC_MESSAGE_MSG_TYPE_CMD;
+		msg.msg = &frame->rpc.payload[0];
+		(void)((ic_message_callback_t)handle_infos[id].cb)(&handle_infos[id], &msg);
 	}
 }
 
@@ -76,20 +81,26 @@ int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb, void *user_d
 	handle_infos[id].user_dastas = user_datas;
 	lsf_task_exit_critcal();
 
+	ic_message_inner_conn_msg_send(id);
+
 	return IC_MESSAGE_ERR_NONE;
 }
 
-int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t len)
+int ic_message_msg_send_by_id(uint8_t id, uint8_t type, void *msg, uint32_t len)
 {
 	urpc_frame frame[16] = { 0 };
-
 	int r = 0;
+
 	if (id >= IC_MESSAGE_ID_MAX) {
 		return IC_MESSAGE_ERR_ID_INVALID;
 	}
 
 	if (len > 10 || msg == NULL ) {
 		return IC_MESSAGE_ERR_PARAM_INVALID;
+	}
+
+	if (id != IC_MESSAGE_ID_INNER_CONN && !handle_infos[id].remote_conn) {
+		return IC_MESSAGE_ERR_REMOTE_NOT_CONN;
 	}
 
 	frame->header.eps = CONFIG_LSF_IC_MESSAGE_EP_ID;
@@ -109,15 +120,28 @@ int ic_message_msg_send_by_id(uint8_t id, uint8_t type, uint8_t *msg, uint32_t l
 	
 #if CONFIG_LSF_CLIENT
 	r = urpc_send_async_client(RPC_Client_stub, (urpc_frame *)&frame);
-	printk("ic message send, id:%d, r:%d\n", id, r);
 #elif CONFIG_LSF_SERVER
-	TRACE("ic message send, id:%d, r:%d\n", id, r);
 	r = urpc_push_event_server(RPC_Server_stub, (urpc_frame *)&frame);
 #endif
 	if (r) {
 		return IC_MESSAGE_ERR_URPC;
 	}
+
 	return IC_MESSAGE_ERR_NONE;
+}
+
+static int32_t ic_message_inner_conn_cb(ic_message_handle_info_t *handle_info, ic_message_msg_info_t* msg_info)
+{
+	(void)handle_info;
+	ic_message_inner_conn_data_t *inner_conn_data = msg_info->msg;
+
+	if (inner_conn_data->id >= IC_MESSAGE_ID_MAX) {
+		return IC_MESSAGE_ERR_ID_INVALID;
+	}
+
+	handle_infos[inner_conn_data->id].remote_conn = 1;
+
+	return 0;
 }
 
 int ic_message_init(void)
@@ -133,6 +157,15 @@ int ic_message_init(void)
 		ic_message_ep_handles[i].flag = URPC_FLAG_ASYNC;
 		ic_message_ep_handles[i].handler = ic_message_urpc_handler;
 	}
+	
+	/* inner conn handle, uper not care, must before RPC_XXX_START() */
+	handle_infos[IC_MESSAGE_ID_INNER_CONN].cb = ic_message_inner_conn_cb;
+	handle_infos[IC_MESSAGE_ID_INNER_CONN].id = IC_MESSAGE_ID_INNER_CONN;
+	handle_infos[IC_MESSAGE_ID_INNER_CONN].user_dastas = NULL;
+	handle_infos->remote_conn = 1;
+
+	ic_message_inited = 1;
+
 
 #if CONFIG_LSF_CLIENT
 	RPC_Client_init();
@@ -152,7 +185,10 @@ int ic_message_init(void)
 #error lsf config error
 #endif
 
-	ic_message_inited = 1;
-
 	return IC_MESSAGE_ERR_NONE;
+}
+
+uint8_t ic_message_remote_is_connected(uint8_t id)
+{
+	return (id < IC_MESSAGE_ID_MAX) & handle_infos[id].remote_conn;
 }
