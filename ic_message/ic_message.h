@@ -36,7 +36,7 @@ typedef enum {
 } ic_message_msg_type_t;
 
 typedef struct ic_message_handle_info {
-	void *user_dastas;
+	void *user_datas;
 	void *cb;
 	uint8_t id;
 	uint8_t remote_conn;
