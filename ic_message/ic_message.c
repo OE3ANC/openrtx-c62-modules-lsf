@@ -78,7 +78,7 @@ int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb, void *user_d
 	lsf_task_enter_critcal();
 	handle_infos[id].cb = cb;
 	handle_infos[id].id = id;
-	handle_infos[id].user_dastas = user_datas;
+	handle_infos[id].user_datas = user_datas;
 	lsf_task_exit_critcal();
 
 	ic_message_inner_conn_msg_send(id);
@@ -161,7 +161,7 @@ int ic_message_init(void)
 	/* inner conn handle, uper not care, must before RPC_XXX_START() */
 	handle_infos[IC_MESSAGE_ID_INNER_CONN].cb = ic_message_inner_conn_cb;
 	handle_infos[IC_MESSAGE_ID_INNER_CONN].id = IC_MESSAGE_ID_INNER_CONN;
-	handle_infos[IC_MESSAGE_ID_INNER_CONN].user_dastas = NULL;
+	handle_infos[IC_MESSAGE_ID_INNER_CONN].user_datas = NULL;
 	handle_infos->remote_conn = 1;
 
 	ic_message_inited = 1;
