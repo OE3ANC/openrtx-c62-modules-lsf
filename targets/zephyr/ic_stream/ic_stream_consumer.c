@@ -429,7 +429,7 @@ ICStream_Consumer_commitRemote(ICStream *self)
     write_u32((uint8_t *)(& (frame->rpc.payload[0])), _emptyFrame);
 
     frame->rpc.payload[9] = (uint8_t) self->ID;
-    frame->header.eps = (( ap2cp_play_stream_id == self->ID) || ( cp2ap_record_stream_id == self->ID)) ? RPC_CLIENT_EP_5 : RPC_CLIENT_EP_2;
+    frame->header.eps =  RPC_CLIENT_EP_2;
     frame->rpc.dst_id = 0+1;
     frame->rpc.src_id = 1+1;  // response handle id
 
@@ -460,7 +460,7 @@ ICStream_Consumer_syncWithProducer(ICStream *self)
 
     frame->rpc.payload[9] = (uint8_t) self->ID;
 
-    frame->header.eps = (( ap2cp_play_stream_id == self->ID) || ( cp2ap_record_stream_id == self->ID)) ? RPC_CLIENT_EP_5 : RPC_CLIENT_EP_2;
+    frame->header.eps =  RPC_CLIENT_EP_2;
     frame->rpc.dst_id = 1+1;
     frame->rpc.src_id = 0+1;  // response handle id
 
@@ -706,7 +706,7 @@ ICStream_Producer_commitRemote(ICStream *self)
 
     frame->rpc.payload[9] = (uint8_t) self->ID;
 
-    frame->header.eps = (( ap2cp_play_stream_id == self->ID) || ( cp2ap_record_stream_id == self->ID)) ? RPC_CLIENT_EP_5 : RPC_CLIENT_EP_2;
+    frame->header.eps = RPC_CLIENT_EP_2;
     frame->rpc.dst_id = 2+1;
     frame->rpc.src_id = 3+1;  // response handle id
 
@@ -740,7 +740,7 @@ ICStream_Producer_syncWithConsumer(ICStream *self)
     write_u32((uint8_t *)(& (frame->rpc.payload[0])), 2);
     frame->rpc.payload[9] = (uint8_t) self->ID;
 
-    frame->header.eps = (( ap2cp_play_stream_id == self->ID) || ( cp2ap_record_stream_id == self->ID)) ? RPC_CLIENT_EP_5 : RPC_CLIENT_EP_2;
+    frame->header.eps = RPC_CLIENT_EP_2;
     frame->rpc.dst_id = 3+1;
     frame->rpc.src_id = 2+1;  // response handle id
 
