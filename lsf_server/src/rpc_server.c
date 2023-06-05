@@ -46,7 +46,7 @@ RPC_Server_Start()
         if (URPC_SUCCESS == ret) break;
 
         CLOGD("urpc_accept retry.\n");
-        xos_thread_sleep_msec(1000);
+        xos_thread_sleep_msec(CONFIG_LSF_CONNECT_TIME_SLEEP);
     }
 
     CLOGD("urpc_accept succeed.\n");

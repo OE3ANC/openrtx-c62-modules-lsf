@@ -69,7 +69,7 @@ RPC_Client_Start(void)
 
         CLOGD("urpc_connect retry.\n");
         // 等1秒
-        lsf_task_delay(1000);
+        lsf_task_delay(CONFIG_LSF_CONNECT_TIME_SLEEP);
     }
 
     CLOGD("urpc_accept succeed.\n");
