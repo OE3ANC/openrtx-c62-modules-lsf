@@ -50,7 +50,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   typedef int FIFO_CELL_T;
   #define FIFO_T myq        // optional, name of queue type
   #define FIFO_P2_SIZE      // optimize power-of-2 lengths
-  #define FIFO_NO_DS        // no dummy slot convention
 #endif
 
 #ifndef FIFO_SIZE_T
@@ -80,34 +79,12 @@ typedef struct {
   FIFO_CELL_T *base, ///< circular array base addr
               *end;  ///< circular array end
   FIFO_CELL_T volatile *next_frame;  ///< start of next frame in a "framed" queue
-#ifdef FIFO_NO_DS
-  union {
-    volatile FIFO_CELL_T * w;          /// writeable version
-    volatile FIFO_CELL_T * const r;    /// read-only version
-    volatile FIFO_CELL_T * const l;    /// read-only version
-  } __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) head,  ///< head
-                                                       tail;  ///< tail
-#else
   union {
     volatile FIFO_CELL_T * volatile w;          /// writeable version
     volatile FIFO_CELL_T * volatile const r;    /// read-only version
     volatile FIFO_CELL_T * const l;             /// non-volatile read-only version
   } __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) head,  ///< head
-                                                       tail;  ///< tail
-#endif
-
-#ifdef FIFO_NO_DS
-  // shared head/tail index
-  union {
-    volatile FIFO_SIZE_T w;          /// writeable version
-    volatile FIFO_SIZE_T const r;    /// read-only version
-    FIFO_SIZE_T const l;             /// non-volatile read-only version
-  } __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) head_index,  ///< head index
-                                                       tail_index;  ///< tail index
-
-  FIFO_SIZE_T index_size;  ///< index boundary.
-#endif
-
+    __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) tail;  ///< tail
   FIFO_SIZE_T size,  ///< number of slots currently allocated.
               max,   ///< capacity of underlying circular array
               mask,  ///< size - 1 (if size is a power of 2)
@@ -122,19 +99,6 @@ typedef struct {
     FIFO_T q = { head: { w: (b) }, tail: { w: (b) }, base: (b), end: (b) + (sz), \
                  size: (sz), max: (sz), mask: (sz) - 1, \
                  next_frame: NULL, frame_size: 0 }
-
-#ifdef FIFO_NO_DS
-  #define FIFO_INIT( q, b, sz ) (\
-    (q)->tail.w = (q)->head.w = (b), \
-    (q)->base = (b), \
-    (q)->end = (b) + (sz), \
-    (q)->size = (q)->max = (sz), (q)->mask = (sz) - 1, \
-    (q)->head_index.w = 0, \
-    (q)->tail_index.w = 0, \
-    (q)->index_size = (q)->size + (q)->size, \
-    (q)->frame_size = 0, (q)->next_frame = NULL \
-  )
-#else
   #define FIFO_INIT( q, b, sz ) (\
     (q)->tail.w = (q)->head.w = (b), \
     (q)->base = (b), \
@@ -142,7 +106,6 @@ typedef struct {
     (q)->size = (q)->max = (sz), (q)->mask = (sz) - 1, \
     (q)->frame_size = 0, (q)->next_frame = NULL \
   )
-#endif
   /// Configures queue for framed-insertion mode
   /// @param fs frame size (zero for no framing)
   #define FIFO_INIT_FRAME( q, fs ) ( \
@@ -171,10 +134,6 @@ typedef struct {
 // @{
   /// Checks whether the queue is full.
   STATIC_INLINE BOOL fifo_full (const FIFO_T *q) {
-#ifdef FIFO_NO_DS
-    volatile const FIFO_SIZE_T head_index = q->head_index.r;
-    return CIRC_ARR_NO_DS_FULL (head_index, q->tail_index.l, q->index_size, q->size);
-#else
     volatile const FIFO_CELL_T *head = q->head.r;
 
     #ifdef FIFO_P2_SIZE
@@ -182,17 +141,12 @@ typedef struct {
     #else
     return CIRC_ARR_DS_FULL (head, q->tail.l, q->size);
     #endif
-#endif
   }
   #define FIFO_FULL( q ) \
     fifo_full (q)
 
   /// Counts available slots.
   STATIC_INLINE FIFO_SIZE_T fifo_avail (const FIFO_T *q) {
-#ifdef FIFO_NO_DS
-    const volatile FIFO_SIZE_T head_index = q->head_index.r;
-    return CIRC_ARR_NO_DS_AVAIL (head_index, q->tail_index.l, q->index_size, q->size);
-#else
     const FIFO_CELL_T *head = (const FIFO_CELL_T *) q->head.r;
 
     #ifdef FIFO_P2_SIZE
@@ -200,17 +154,12 @@ typedef struct {
     #else
       return CIRC_ARR_DS_AVAIL (head, (q)->tail.l, (q)->size);
     #endif
-#endif
   }
   #define FIFO_AVAIL( q ) \
     fifo_avail (q)
 
   /// Counts slots available without wrapping.
   STATIC_INLINE FIFO_SIZE_T fifo_lavail (const FIFO_T *q) {
-#ifdef FIFO_NO_DS
-    const volatile FIFO_SIZE_T head_index = q->head_index.r;
-    return CIRC_ARR_NO_DS_LAVAIL (head_index, q->tail_index.l, q->index_size, q->size);
-#else
     const volatile FIFO_CELL_T *head = q->head.r;
 
     #ifdef FIFO_P2_SIZE
@@ -218,7 +167,6 @@ typedef struct {
     #else
       return CIRC_ARR_DS_LAVAIL ((q)->base, (q)->end, head, (q)->tail.l, (q)->size);
     #endif
-#endif
   }
   #define FIFO_LAVAIL( q ) \
     fifo_lavail (q)
@@ -240,26 +188,12 @@ typedef struct {
   #endif
 
   // slot operations
-#ifdef FIFO_NO_DS
-  #define FIFO_SWALLOW_SLOTS( q, delta ) (\
-    ((q)->tail_index.w = CIRC_ARR_WRAP_FWD ((q)->tail_index.l + delta, (q)->index_size, (q)->index_size)), \
-    ((q)->tail.w = (q)->base + (CIRC_ARR_WRAP_FWD ((q)->tail_index.l, (q)->size, (q)->size))) \
-  )
-#else
-  #define FIFO_SWALLOW_SLOTS( q, delta ) (\
-    ((q)->tail.w = CIRC_ARR_WRAP_FWD ((q)->tail.l + delta, (q)->end, (q)->size)) \
-  )
-#endif
+  #define FIFO_SWALLOW_SLOTS( q, delta ) \
+    ((q)->tail.w = CIRC_ARR_WRAP_FWD ((q)->tail.l + delta, (q)->end, (q)->size))
 
   // block operations
-#ifdef FIFO_NO_DS
-  #define FIFO_SWALLOW( q, delta ) \
-    FIFO_SWALLOW_SLOTS( q, delta )
-#else
   #define FIFO_SWALLOW( q, delta ) \
     ((q)->tail.w = CIRC_ARR_WRAP_END ((q)->tail.l + delta, (q)->base, (q)->end))
-#endif
-
   #define FIFO_INS_BLK( q, ptr, len ) (\
     memcpy ((FIFO_CELL_T *) (q)->tail.l, ptr, (len) * sizeof (FIFO_CELL_T)), \
     FIFO_SWALLOW (q, len) \
@@ -314,22 +248,13 @@ typedef struct {
 // @{
   /// Checks whether the queue is empty
   STATIC_INLINE BOOL fifo_empty (const FIFO_T *q) {
-#ifdef FIFO_NO_DS
-    volatile const FIFO_SIZE_T tail_index = q->tail_index.r;
-    return CIRC_ARR_EMPTY (q->head_index.l, tail_index);
-#else
     volatile const FIFO_CELL_T *tail = q->tail.r;
     return CIRC_ARR_EMPTY (q->head.l, tail);
-#endif
   }
   #define FIFO_EMPTY( q ) \
     fifo_empty (q)
 
   STATIC_INLINE FIFO_SIZE_T fifo_len (const FIFO_T *q) {
-#ifdef FIFO_NO_DS
-    volatile FIFO_SIZE_T tail_index = q->tail_index.r;
-    return CIRC_ARR_NO_DS_USED (q->head_index.l, tail_index, q->index_size);
-#else
     volatile FIFO_CELL_T *tail = q->tail.r;
 
     #ifdef FIFO_P2_SIZE
@@ -337,7 +262,6 @@ typedef struct {
     #else
     return CIRC_ARR_USED ((q)->head.l, tail, (q)->size);
     #endif
-#endif
   }
   #define FIFO_LEN( q ) \
     fifo_len (q)
@@ -345,16 +269,17 @@ typedef struct {
     FIFO_LEN (q)
 
   STATIC_INLINE FIFO_SIZE_T fifo_lused (const FIFO_T *q) {
-#ifdef FIFO_NO_DS
-    volatile FIFO_SIZE_T tail_index = q->tail_index.r;
-    return CIRC_ARR_NO_DS_LUSED (q->head_index.l, tail_index, q->index_size, q->size);
-#else
     volatile FIFO_CELL_T *tail = q->tail.r;
     return CIRC_ARR_LUSED ((q)->head.l, tail, (q)->end);
-#endif
   }
   #define FIFO_LUSED( q ) \
     fifo_lused (q)
+
+STATIC_INLINE FIFO_SIZE_T fifo_lslots(const FIFO_T *q) {
+    return CIRC_ARR_LSLOTS((q)->head.l, (q)->end);
+}
+#define FIFO_LSLOTS( q ) \
+        fifo_lslots (q)
 
   #define FIFO_PEEK( q ) (*((q)->head.l))
   #ifdef MACROS_TO_INLINES
@@ -374,17 +299,8 @@ typedef struct {
     fifo_read (q)
 
 // Wrap around, n <= q->size
-#ifdef FIFO_NO_DS
-  #define FIFO_DROP( q, n ) (\
-    ((q)->head_index.w = CIRC_ARR_WRAP_FWD ((q)->head_index.l + n, (q)->index_size, (q)->index_size)), \
-    ((q)->head.w = (q)->base + (CIRC_ARR_WRAP_FWD ((q)->head_index.l, (q)->size, (q)->size))) \
-  )
-#else
-  #define FIFO_DROP( q, n ) (\
-    ((q)->head.w = CIRC_ARR_WRAP_FWD ((q)->head.l + n, (q)->end, (q)->size)) \
-  )
-#endif
-
+  #define FIFO_DROP( q, n ) \
+    ((q)->head.w = CIRC_ARR_WRAP_FWD ((q)->head.l + n, (q)->end, (q)->size))
   #define FIFO_CLEAR( q ) \
     ((q)->head.w = (FIFO_CELL_T *) (q)->tail.r)
   #define FIFO_RESET( q ) \
