@@ -1,3 +1,5 @@
+#include <zephyr/zephyr.h>
+
 // 本模块
 #include "ic_stream.h"
 
@@ -6,9 +8,11 @@
 // 其他模块
 #include "urpc_api.h"
 #include "rpc_client.h"
-#include "venus_log.h"
+// #include "venus_log.h"
 
-#include "cache.h"
+// #include "app_trace.h"
+
+#include "hal/cache.h"
 
 #include <cmsis_gcc.h>
 
@@ -17,10 +21,20 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
-#include "app_trace.h"
+
+#include <zephyr/logging/log.h>
+LOG_MODULE_REGISTER(ic_stream, CONFIG_LOG_DEFAULT_LEVEL);
+
+#ifndef ARRSIZE
+#define ARRSIZE(x) (sizeof(x) / sizeof((x)[0]))
+#endif
+
+// #include "app_trace.h"
+// #include "xos_log.h"
+// #include "sdkinc.h"
 
 #undef xos_log_write
-#define xos_log_write(param1, param2, param3) do{(void)(param1);(void)(param2);(void)(param3);}while(0)
+#define xos_log_write(param1, param2, param3)
 
 //------------------------------------------------
 int Producer_dataFramesIncrement_async_responser_Count = 0;
@@ -45,7 +59,7 @@ int Producer_dataFramesIncrement_async_responser_exit = 0;
 
 static bool _ICStreamClass_inited = false;
 
-#define ICSTREAM_OBJS_NUM 2
+#define ICSTREAM_OBJS_NUM 6
 
 // 类全体对象跟踪, 用于远程会话的管理, 会话ID用于索引对象
 static ICStream *_ICStream_objs[ICSTREAM_OBJS_NUM];
@@ -86,8 +100,37 @@ _icstream_err_handle(urpc_frame* frame)
 {
     s_bug_counter ++;
 
-    CLOGD("%s:%d", __FUNCTION__, frame->header.magic);
+    LOG_DBG("%s:%d", __FUNCTION__, frame->header.magic);
 }
+
+//yingyang
+extern void acapture_get_frame(uint32_t address, uint32_t len);
+// static void c2a_producer_frames_push(urpc_frame *frame)
+// {
+// 	__unused int objID = frame->rpc.payload[9];
+	
+//     //LOGD("frame_addr = %p frame_size = %d",frame_addr,frame_size);
+//     /* del@
+// 	c2a_put_audio_frame(frame_addr,frame_size);
+//      */
+// #if CONFIG_GCL_RECORD
+// 	uint32_t frame_addr = read_u32(&(frame->rpc.payload[0]));   // 读取Share地址. 参数定义: 起始0的uint32.
+//     uint32_t frame_size = read_u32(&(frame->rpc.payload[4]));     // 读取: 小(bytes). 参数定义: 起始4的uint32.
+//     acapture_get_frame(frame_addr, frame_size);
+// #endif
+// }
+
+// static void c2a_empty_frames_push(urpc_frame *frame)
+// {
+// 	__unused int objID = frame->rpc.payload[9];
+	
+// 	__unused uint32_t frame_addr = read_u32(&(frame->rpc.payload[0]));   // 读取Share地址. 参数定义: 起始0的uint32.
+//     __unused uint32_t frame_size = read_u32(&(frame->rpc.payload[4]));     // 读取: 小(bytes). 参数定义: 起始4的uint32.
+//     //LOGD("frame_addr = %p frame_size = %d",frame_addr,frame_size);
+//     /* del@
+// 	c2a_release_audio_frame(frame_addr,frame_size);
+//      */
+// }
 
 // \------------------------------------------------------------
 
@@ -114,6 +157,17 @@ _ICStream_Class_init(void)
     RPC_Client_eps[RPC_CLIENT_EP_2].handles_cnt =
         sizeof(_rpc_client_ep2_handles) / sizeof(urpc_handle);
 
+    // static urpc_handle rpc_client_handles[] = {
+    //         [0] = {.desc = URPC_DESC("ep5.0"), .flag = URPC_FLAG_ASYNC, .handler = _icstream_err_handle},
+    //         [1] = {.desc = URPC_DESC("ep5.1"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_dataFramesIncrement_push_responser},
+    //         [2] = {.desc = URPC_DESC("ep5.2"), .flag = URPC_FLAG_ASYNC, .handler = NULL},
+    //         [3] = {.desc = URPC_DESC("ep5.3"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_emptyFramesIncrement_push_responser},
+    //         [4] = {.desc = URPC_DESC("ep5.4"), .flag = URPC_FLAG_ASYNC, .handler = NULL},
+	// 		[5] = {.desc = URPC_DESC("ep5.5"), .flag = URPC_FLAG_ASYNC, .handler = c2a_producer_frames_push},
+	// 		[6] = {.desc = URPC_DESC("ep5.6"), .flag = URPC_FLAG_ASYNC, .handler = c2a_empty_frames_push},
+    // };
+    // urpc_client_attach(RPC_CLIENT_EP_5, rpc_client_handles, ARRAY_SIZE(rpc_client_handles));
+
     return 0;
 }
 
@@ -138,9 +192,9 @@ ICStreamCreator_createObj(ICStream *addr, int objID, struct ICStreamShare *remot
     self->share = share;
 
     ICStreamFifo *q = &(share->fifo);
-    CLOGD("size of ICStream: %d", sizeof(ICStream));
-    CLOGD("size of ICStreamFifo: %d at %p %p %p", sizeof(ICStreamFifo),
-            &(q->head.r), &(q->tail.r), &(q->size));
+    // LOG_DBG("size of ICStream: %d", sizeof(ICStream));
+    // LOG_DBG("size of ICStreamFifo: %d at %p %p %p", sizeof(ICStreamFifo),
+    //         &(q->head.r), &(q->tail.r), &(q->size));
 
     //\------------------------------------------------------------
     // 远程对象机制
@@ -158,15 +212,16 @@ ICStreamCreator_createObj(ICStream *addr, int objID, struct ICStreamShare *remot
 
         // 数据帧数信号量, 初始化0
         // TODO: 参数uxMaxCount足够大即可, 暂定1000, 不实际等于流的最大帧数.
-        self->sema_consumerDataFrames = lsf_sem_create_counting(1000, 0);
-        IC_ASSERT(NULL != self->sema_consumerDataFrames);
+        self->sema_consumerDataFrames = k_malloc(sizeof(struct k_sem));
+        __ASSERT_NO_MSG(self->sema_consumerDataFrames);
+        k_sem_init(self->sema_consumerDataFrames, 0, 1000);
     }
     else if (ICSTREAM_MODE_PRODUCER == mode) {
         // 空帧数信号量, 初始化为最大空帧数
         // TODO: 参数uxMaxCount足够大即可, 暂定1000, 不实际等于流的最大帧数.
-        self->sema_producerEmptyFrames = lsf_sem_create_counting(1000,
-                                        self->share->frameCount_InternalBuf);
-        IC_ASSERT(NULL != self->sema_producerEmptyFrames);
+        self->sema_producerEmptyFrames = k_malloc(sizeof(struct k_sem));
+        __ASSERT_NO_MSG(self->sema_consumerDataFrames);
+        k_sem_init(self->sema_producerEmptyFrames, self->share->frameCount_InternalBuf - 1, 1000);
     }
 
     return self;
@@ -184,10 +239,10 @@ ICStream_Consumer_fetchRemote(ICStream *self)
 {
     ICStreamFifo *q = & (self->share->fifo);
 
-    // 从内存更新write|tail_index, read-only version
+    // 从内存更新write指针, read-only version
     // invalidate cache, q->tail独占IC_MAX_DCACHE_LINESIZE
-    dcache_invalidate_range((unsigned long) &(q->tail_index.r),
-                            ((unsigned long) &(q->tail_index.r)) + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(FIFO_SIZE_T)));
+    dcache_invalidate_range((unsigned long) &(q->tail.r),
+                            ((unsigned long) &(q->tail.r)) + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(void *)));
 
     // synchronization & memory barrier: read_acquire. full system, any-any = 15
     // TODO: 因为不确定dcache invalidate算load还是store, 保险起见. any-any.
@@ -217,7 +272,7 @@ bool ICStream_Consumer_isEmpty(ICStream *self)
     if (nAvailDataFifoUnit >= (share->out_fifoUnitCount)) {
         // 确认是连续空间
         int availContDataFifoUnit = fifo_lused(&(share->fifo));
-        IC_ASSERT(availContDataFifoUnit >= (share->out_fifoUnitCount));
+        __ASSERT_NO_MSG(availContDataFifoUnit >= (share->out_fifoUnitCount));
 
         xos_log_write(Consumer_isEmpty,
                       (uint32_t) 0,
@@ -227,7 +282,7 @@ bool ICStream_Consumer_isEmpty(ICStream *self)
         return false;
     }
 
-    // CLOGD("Consumer_isEmpty: %d r %d head: %p tail: %p", nAvailDataFifoUnit/(share->out_fifoUnitCount),
+    // LOG_DBG("Consumer_isEmpty: %d r %d head: %p tail: %p", nAvailDataFifoUnit/(share->out_fifoUnitCount),
     //     nAvailDataFifoUnit % (share->out_fifoUnitCount), share->fifo.head.l, share->fifo.tail.r);
 
     xos_log_write(Consumer_isEmpty,
@@ -243,24 +298,23 @@ bool ICStream_Consumer_isEmpty(ICStream *self)
 int
 ICStream_Consumer_waitFrame(ICStream *self)
 {
-    lsf_base_type ret;
-    lsf_sem_t sem = self->sema_consumerDataFrames;
+    int ret;
+    struct k_sem* sem = self->sema_consumerDataFrames;
 
     // 等待"数据帧数量" > 0
-    ret = lsf_sem_take(self->sema_consumerDataFrames, lsf_max_delay);
-    IC_ASSERT(lsf_task_pass == ret);
+    ret = k_sem_take(sem, K_FOREVER);
+    __ASSERT_NO_MSG(ret == 0);
 
-    xos_log_write(Consumer_waitFrame_Get,
-             (uint32_t) sem,
-             (uint32_t) lsf_sem_get_count(sem));
+    // xos_log_write(Consumer_waitFrame_Get,
+    //          (uint32_t) sem,
+    //          (uint32_t) uxSemaphoreGetCount(sem));
 
     // TODO: 恢复"数据帧数量", releaseFrame时维护计数. 待改进.
-    ret = lsf_sem_give(self->sema_consumerDataFrames);
-    IC_ASSERT(lsf_task_pass == ret);
+    k_sem_give(self->sema_consumerDataFrames);
 
-    xos_log_write(Consumer_waitFrame_Put,
-             (uint32_t) sem,
-             (uint32_t) lsf_sem_get_count(sem));
+    // xos_log_write(Consumer_waitFrame_Put,
+    //          (uint32_t) sem,
+    //          (uint32_t) uxSemaphoreGetCount(sem));
 
     return IC_OK;
 }
@@ -272,7 +326,7 @@ ICStream_Consumer_acquireFrame(ICStream *self, void **out_frame)
 
     ICStreamFifo *q = & (share->fifo);
     int availContUnits = fifo_lused(q);
-
+    
     if (availContUnits < (share->fifoUnitCountPerFrame)) {
 
         xos_log_write(Consumer_acquireFrame,
@@ -287,13 +341,13 @@ ICStream_Consumer_acquireFrame(ICStream *self, void **out_frame)
     *out_frame = (void *)(ap_head);
 
     // 可用总空间(非连续)的大小
-    int nAvailDataFifoUnit = fifo_len(&(share->fifo));
-    // CLOGD("Consumer frames: %d r %d head: %p tail: %p", nAvailDataFifoUnit/(share->out_fifoUnitCount),
-    //     nAvailDataFifoUnit % (share->out_fifoUnitCount), share->fifo.head.l, share->fifo.tail.r);
+    __unused int nAvailDataFifoUnit = fifo_len(&(share->fifo));
+    // LOG_DBG("Consumer frames: %d r %d head: %p tail: %p", nAvailDataFifoUnit/(share->out_fifoUnitCount),
+    //     nAvailDataFifoUnit % (share->out_fifoUnitCount), share->fifo.head.l, share->fifo.tail.l.r);
 
     xos_log_write(Consumer_acquireFrame,
                   (uint32_t) nAvailDataFifoUnit/(share->out_fifoUnitCount),
-                  (uint32_t) ap_head);
+                  (uint32_t) 0);
 
     return IC_OK;
 }
@@ -309,8 +363,8 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
 
     unsigned long ap_head = (unsigned long) (q->head.l) + self->share->apAddrOffset;
 
-    // 如果in_frame不是head.w, 则race condition发生了, IC_ASSERT
-    IC_ASSERT(in_frame == (void *)ap_head); // l that they do own!!!
+    // 如果in_frame不是head.w, 则race condition发生了, __ASSERT_NO_MSG
+    __ASSERT_NO_MSG(in_frame == (void *)ap_head); // l that they do own!!!
 
     // 本端放弃该数据帧所有权, 已用帧的数据区交给producer, 从本端cache invalidate.
     // 以避免, 当对端产生数据时, 本端cache意外flush到共享内存.
@@ -328,15 +382,15 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
     // rotate fifo, 更新read指针
     fifo_drop(q, share->fifoUnitCountPerFrame);
 
-    lsf_base_type ret;
+    int ret;
     // 维护"数据帧数量", 数据帧数量 -= 1, 此处必然成功, 不会阻塞
-    ret = lsf_sem_take(self->sema_consumerDataFrames, 0);
-    IC_ASSERT(lsf_task_pass == ret);
+    ret = k_sem_take(self->sema_consumerDataFrames, K_NO_WAIT);
+    __ASSERT_NO_MSG(ret == 0);
 
-    lsf_sem_t sem = self->sema_consumerDataFrames;
-    xos_log_write(Consumer_releaseFrame_TryGet,
-             (uint32_t) sem,
-             (uint32_t) lsf_sem_get_count(sem));
+    // SemaphoreHandle_t sem = self->sema_consumerDataFrames;
+    // xos_log_write(Consumer_releaseFrame_TryGet,
+    //          (uint32_t) sem,
+    //          (uint32_t) uxSemaphoreGetCount(sem));
 
     return IC_OK;
 }
@@ -352,9 +406,9 @@ ICStream_Consumer_commitRemote(ICStream *self)
     // synchronization barrier. full system, any-any = 15
     __DSB();
 
-    // writeback dcache: read_index
-    dcache_clean_range((unsigned long) &(q->head_index.l),
-                       ((unsigned long) &(q->head_index.l)) + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(FIFO_SIZE_T)));
+    // writeback dcache: read指针
+    dcache_clean_range((unsigned long) &(q->head.l),
+                       ((unsigned long) &(q->head.l)) + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(void *)));
 
     // synchronization & memory barrier: write_release. full system, any-any = 15
     __DSB();
@@ -364,7 +418,7 @@ ICStream_Consumer_commitRemote(ICStream *self)
     // 可能对端在wait_frame前已经处理了1帧, 共享内存中变量更新的原因, wait唤醒后,
     // 虽然emptyFramesIncrement=2, 但是再处理1帧即可.
 
-    // CLOGD("%s\n", __FUNCTION__);
+    // LOG_DBG("%s\n", __FUNCTION__);
 
     urpc_frame buf;
     urpc_frame *frame = &buf;
@@ -375,8 +429,7 @@ ICStream_Consumer_commitRemote(ICStream *self)
     write_u32((uint8_t *)(& (frame->rpc.payload[0])), _emptyFrame);
 
     frame->rpc.payload[9] = (uint8_t) self->ID;
-
-    frame->header.eps = RPC_SERVER_EP_2;
+    frame->header.eps =  RPC_CLIENT_EP_2;
     frame->rpc.dst_id = 0+1;
     frame->rpc.src_id = 1+1;  // response handle id
 
@@ -384,10 +437,10 @@ ICStream_Consumer_commitRemote(ICStream *self)
     do {
         urpc_ret = urpc_send_async_client(RPC_Client_stub, frame);
         if (URPC_SUCCESS != urpc_ret) {
-            CLOGD("urpc_ret: %d\n", urpc_ret);
+            LOG_DBG("urpc_ret: %d\n", urpc_ret);
         }
     } while (URPC_SUCCESS != urpc_ret);
-    // IC_ASSERT(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
+    // __ASSERT_NO_MSG(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
 
     return IC_OK;
 }
@@ -400,19 +453,19 @@ ICStream_Consumer_syncWithProducer(ICStream *self)
     // 对端的"push注册_handler"调用完毕即意味着同步完成
     urpc_frame buf;
     urpc_frame *frame = &buf;
-    CLOGD("%s", __FUNCTION__);
+    LOG_DBG("%s\n", __FUNCTION__);
 
     // 约定参数在: [0~4), uint32, ?; [9] = objID;
     write_u32((uint8_t *)(& (frame->rpc.payload[0])), 2);
 
     frame->rpc.payload[9] = (uint8_t) self->ID;
 
-    frame->header.eps = RPC_SERVER_EP_2;
+    frame->header.eps =  RPC_CLIENT_EP_2;
     frame->rpc.dst_id = 1+1;
     frame->rpc.src_id = 0+1;  // response handle id
 
     int8_t urpc_ret = urpc_open_event_client(RPC_Client_stub, frame);
-    IC_ASSERT(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
+    __ASSERT(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
 
     // 一般而言, 初始化过程, 然后再回复确认, 双方才可正式开始协作, 以免不同步
     // 但简单场景下, 暂时省略回复确认
@@ -430,20 +483,18 @@ _Consumer_dataFramesIncrement_push_responser(urpc_frame * frame)
     (void) frame;
 
     // 读取: 增量数据帧数. 参数定义: [0~4) = ...; [9] = objID;
-    // int increment = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    __unused int increment = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
     int objID = frame->rpc.payload[9];
-    // CLOGD("%s: %d\n", __FUNCTION__, increment);
+    // LOG_DBG("%s: %d\n", __FUNCTION__, increment);
 
-    lsf_base_type ret;
     // 唤醒"数据帧数量信号量"
-    ret = lsf_sem_give(_ICStream_objs[objID]->sema_consumerDataFrames);
+    k_sem_give(_ICStream_objs[objID]->sema_consumerDataFrames);
     // 非mutex, holder不同也通过.
-    IC_ASSERT(lsf_task_pass == ret);
 
-    lsf_sem_t sem = _ICStream_objs[objID]->sema_consumerDataFrames;
-    xos_log_write(DataFramesIncrement_handler_Put,
-             (uint32_t) sem,
-             (uint32_t) lsf_sem_get_count(sem));
+    // SemaphoreHandle_t sem = _ICStream_objs[objID]->sema_consumerDataFrames;
+    // xos_log_write(DataFramesIncrement_handler_Put,
+    //          (uint32_t) sem,
+    //          (uint32_t) uxSemaphoreGetCount(sem));
 }
 
 // 空帧增加的async response handler, ap<-cp
@@ -456,22 +507,22 @@ _Consumer_emptyFramesIncrement_async_responser(urpc_frame * frame)
 
     (void) frame;
 
-    // CLOGD("%s\n", __FUNCTION__);
+    // LOG_DBG("%s\n", __FUNCTION__);
 }
 
 // producer------------------------------------------------------------
-// #undef CLOGD
-// #define CLOGD
+// #undef LOG_DBG
+// #define LOG_DBG
 
 int
 ICStream_Producer_fetchRemote(ICStream *self)
 {
     ICStreamFifo *q = & (self->share->fifo);
 
-    // 从内存更新read|head_index, read-only version
+    // 从内存更新read指针, read-only version
     // invalidate cache
-    dcache_invalidate_range((unsigned long) &(q->head_index.r),
-                            ((unsigned long) &(q->head_index.r)) + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(FIFO_SIZE_T)));
+    dcache_invalidate_range((unsigned long) &(q->head.r),
+                            ((unsigned long) &(q->head.r)) + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(void *)));
 
     // synchronization & memory barrier: read_acquire. full system, any-any = 15
     // TODO: 因为不确定dcache invalidate算load还是store, 保险起见. any-any.
@@ -493,14 +544,14 @@ ICStream_Producer_isFull(ICStream *self)
     struct ICStreamShare *share = self->share;
 
     int nAvailEmptyFifoUnit = fifo_avail(&(share->fifo));
-    // CLOGD("Producer frames: %d r %d head: %p tail: %p", nAvailEmptyFifoUnit/(share->in_fifoUnitCount),
-    //         nAvailEmptyFifoUnit % (share->in_fifoUnitCount), share->fifo.head.r, share->fifo.tail.l);
+    // LOG_DBG("Producer frames: %d r %d head: %p tail: %p", nAvailEmptyFifoUnit/(share->in_fifoUnitCount),
+    //         nAvailEmptyFifoUnit % (share->in_fifoUnitCount), share->fifo.head.r, share->fifo.tail.l.l);
 
     // 可用总空间(非连续)至少够1帧
     if (nAvailEmptyFifoUnit >= (share->in_fifoUnitCount)) {
         // 确认是连续空间
         int nContEmptySlots = fifo_lavail(&(share->fifo));
-        IC_ASSERT(nContEmptySlots >= (share->in_fifoUnitCount));
+        __ASSERT_NO_MSG(nContEmptySlots >= (share->in_fifoUnitCount));
 
         xos_log_write(Producer_isFull,
                       (uint32_t) 0,
@@ -523,27 +574,27 @@ ICStream_Producer_isFull(ICStream *self)
 int
 ICStream_Producer_waitFrame(ICStream *self)
 {
-    lsf_base_type ret;
+    int ret;
 
     ++ICStream_Producer_waitFrame_entry;
 
-    lsf_sem_t sem = self->sema_producerEmptyFrames;
+    // struct k_sem* sem = self->sema_producerEmptyFrames;
+    // SemaphoreHandle_t sem = self->sema_producerEmptyFrames;
 
     // 等待"空帧数量" > 0
-    ret = lsf_sem_take(self->sema_producerEmptyFrames, lsf_max_delay);
-    IC_ASSERT(lsf_task_pass == ret);
+    ret = k_sem_take(self->sema_producerEmptyFrames, K_FOREVER);
+    __ASSERT_NO_MSG(ret == 0);
 
-    xos_log_write(Producer_waitFrame_Take,
-             (uint32_t) sem,
-             (uint32_t) lsf_sem_get_count(sem));
+    // xos_log_write(Producer_waitFrame_Take,
+    //          (uint32_t) sem,
+    //          (uint32_t) uxSemaphoreGetCount(sem));
 
     // TODO: 回复"空帧数量", releaseFrame时维护计数. 待改进.
-    ret = lsf_sem_give(self->sema_producerEmptyFrames);
-    IC_ASSERT(lsf_task_pass == ret);
+    k_sem_give(self->sema_producerEmptyFrames);
 
-    xos_log_write(Producer_waitFrame_Give,
-                 (uint32_t) sem,
-                 (uint32_t) lsf_sem_get_count(sem));
+    // xos_log_write(Producer_waitFrame_Give,
+    //              (uint32_t) sem,
+    //              (uint32_t) uxSemaphoreGetCount(sem));
 
     ++ICStream_Producer_waitFrame_exit;
 
@@ -584,15 +635,15 @@ ICStream_Producer_releaseFrame(ICStream *self, void *in_frame)
     // TODO: check params
     ++ICStream_Producer_releaseFrame_entry;
 
-    lsf_sem_t sem = self->sema_producerEmptyFrames;
+    // SemaphoreHandle_t sem = self->sema_producerEmptyFrames;
 
     struct ICStreamShare *share = self->share;
 
     ICStreamFifo *q = &(share->fifo);
 
-    // 如果in_frame不是tail.l, 则race condition发生了, IC_ASSERT
+    // 如果in_frame不是tail.l, 则race condition发生了, __ASSERT_NO_MSG
     unsigned long ap_tail = (unsigned long) (q->tail.l) + self->share->apAddrOffset;
-    IC_ASSERT(in_frame == (void *)ap_tail); // that they do own!!!
+    __ASSERT_NO_MSG(in_frame == (void *)ap_tail); // that they do own!!!
 
     // writeback dcache: 新帧的数据, 就是write指针所指. 单位: bytes
     // TODO: 区别dma和cpu写入, 仅当cpu写入才需要.
@@ -603,15 +654,17 @@ ICStream_Producer_releaseFrame(ICStream *self, void *in_frame)
     int requestedUnits = share->fifoUnitCountPerFrame;
     fifo_swallow_slots (q, requestedUnits);
 
-    lsf_base_type ret;
+    int ret;
     // 维护"空帧数量", 空帧数量 -= 1, 此处必然成功, 不会阻塞
-    ret = lsf_sem_take(self->sema_producerEmptyFrames, lsf_max_delay);
+    ret = k_sem_take(self->sema_producerEmptyFrames, K_FOREVER);
+    __ASSERT_NO_MSG(ret == 0);
+    // ret = xSemaphoreTake(self->sema_producerEmptyFrames, portMAX_DELAY);
 
-    xos_log_write(Producer_releaseFrame_Take,
-         (uint32_t) sem,
-         (uint32_t) lsf_sem_get_count(sem));
+    // xos_log_write(Producer_releaseFrame_Take,
+    //      (uint32_t) sem,
+    //      (uint32_t) uxSemaphoreGetCount(sem));
 
-    IC_ASSERT(lsf_task_pass == ret);
+    // __ASSERT_NO_MSG(pdPASS == ret);
 
     ++ICStream_Producer_releaseFrame_exit;
 
@@ -632,9 +685,9 @@ ICStream_Producer_commitRemote(ICStream *self)
     // synchronization barrier. full system, any-any = 15
     __DSB();
 
-    // writeback dcache: write|tail_index
-    dcache_clean_range((unsigned long) &(q->tail_index.l),
-                       ((unsigned long) &(q->tail_index.l)) + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(FIFO_SIZE_T)));
+    // writeback dcache: write指针
+    dcache_clean_range((unsigned long) &(q->tail.l),
+                       ((unsigned long) &(q->tail.l)) + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(void *)));
 
     // synchronization & memory barrier: write_release. full system, any-any = 15
     __DSB();
@@ -644,7 +697,7 @@ ICStream_Producer_commitRemote(ICStream *self)
     // 可能对端在wait_frame前已经处理了1帧, 共享内存中变量更新的原因, wait唤醒后,
     // 虽然dataFramesIncrement=2, 但是再处理1帧即可.
 
-    // CLOGD("%s\n", __FUNCTION__);
+    // LOG_DBG("%s\n", __FUNCTION__);
 
     urpc_frame buf;
     urpc_frame *frame = & buf;
@@ -653,7 +706,7 @@ ICStream_Producer_commitRemote(ICStream *self)
 
     frame->rpc.payload[9] = (uint8_t) self->ID;
 
-    frame->header.eps = RPC_SERVER_EP_2;
+    frame->header.eps = RPC_CLIENT_EP_2;
     frame->rpc.dst_id = 2+1;
     frame->rpc.src_id = 3+1;  // response handle id
 
@@ -661,10 +714,10 @@ ICStream_Producer_commitRemote(ICStream *self)
     do {
         urpc_ret = urpc_send_async_client(RPC_Client_stub, frame);
         if (URPC_SUCCESS != urpc_ret) {
-            CLOGD("urpc_ret: %d\n", urpc_ret);
+            LOG_DBG("urpc_ret: %d\n", urpc_ret);
         }
     } while (URPC_SUCCESS != urpc_ret);
-    // IC_ASSERT(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
+    // __ASSERT_NO_MSG(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
 
     ++ICStream_Producer_commitRemote_Count;
 
@@ -681,18 +734,18 @@ ICStream_Producer_syncWithConsumer(ICStream *self)
     // 对端的"push注册_handler"调用完毕即意味着同步完成
     urpc_frame buf;
     urpc_frame *frame = &buf;
-    CLOGD("%s", __FUNCTION__);
+    LOG_DBG("%s", __FUNCTION__);
 
     // 约定参数在: [0~4) = uint32, ?; [9] = objID;
     write_u32((uint8_t *)(& (frame->rpc.payload[0])), 2);
     frame->rpc.payload[9] = (uint8_t) self->ID;
 
-    frame->header.eps = RPC_SERVER_EP_2;
+    frame->header.eps = RPC_CLIENT_EP_2;
     frame->rpc.dst_id = 3+1;
     frame->rpc.src_id = 2+1;  // response handle id
 
     int8_t urpc_ret = urpc_open_event_client(RPC_Client_stub, frame);
-    IC_ASSERT(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
+    __ASSERT(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
 
     // 一般而言, 初始化过程, 然后再回复确认, 双方才可正式开始协作, 以免不同步
     // 但简单场景下, 暂时省略回复确认
@@ -712,21 +765,21 @@ _Producer_emptyFramesIncrement_push_responser(urpc_frame * frame)
     ++Producer_dataFramesIncrement_async_responser_entry;
 
     // 读取: 增量空帧数. 参数定义: [0~4) = ...; [9] = objID;
-    // int increment = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    __unused int increment = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
     int objID = frame->rpc.payload[9];
-    // CLOGD("%s: %d\n", __FUNCTION__, increment);
+    // LOG_DBG("%s: %d\n", __FUNCTION__, increment);
 
-    lsf_base_type ret;
     // 唤醒"空帧数量信号量"
-    ret = lsf_sem_give(_ICStream_objs[objID]->sema_producerEmptyFrames);
+    k_sem_give(_ICStream_objs[objID]->sema_producerEmptyFrames);
+    // ret = xSemaphoreGive(_ICStream_objs[objID]->sema_producerEmptyFrames);
 
-    lsf_sem_t sem = _ICStream_objs[objID]->sema_producerEmptyFrames;
-    xos_log_write(EmptyFramesIncrement_push_responser_Give,
-             (uint32_t) sem,
-             (uint32_t) lsf_sem_get_count(sem));
+    // SemaphoreHandle_t sem = _ICStream_objs[objID]->sema_producerEmptyFrames;
+    // xos_log_write(EmptyFramesIncrement_push_responser_Give,
+    //          (uint32_t) sem,
+    //          (uint32_t) uxSemaphoreGetCount(sem));
 
     // 非mutex, holder不同也通过.
-    IC_ASSERT(lsf_task_pass == ret);
+    // __ASSERT_NO_MSG(pdPASS == ret);
 
     ++Producer_emptyFramesIncrement_push_responser_Count;
 
@@ -745,5 +798,5 @@ _Producer_dataFramesIncrement_async_responser(urpc_frame * frame)
 
     ++Producer_dataFramesIncrement_async_responser_Count;
 
-    // CLOGD("%s\n", __FUNCTION__);
+    // LOG_DBG("%s\n", __FUNCTION__);
 }

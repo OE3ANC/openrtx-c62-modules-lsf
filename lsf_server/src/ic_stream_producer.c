@@ -5,7 +5,6 @@
 
 // 其他模块
 #include "rpc_server.h"
-#include "venus_log.h"
 
 // 平台
 #include <xtensa/hal.h>
@@ -18,6 +17,9 @@
 #include <stdbool.h>
 
 #include "app_trace.h"
+
+#include "venus_log.h"
+
 
 //------------------------------------------------
 int Consumer_dataFramesIncrement_handler_Count = 0;
@@ -174,7 +176,7 @@ ICStream_ctor(void *addr, ICStream_Config *config, int objID,
     self->ID = objID;
 
     self->mode = mode;
-
+    xthal_dcache_region_writeback((void *) share, sizeof(struct ICStreamShare));
     //\------------------------------------------------------------
     // 远程对象机制
 
@@ -198,7 +200,7 @@ ICStream_ctor(void *addr, ICStream_Config *config, int objID,
     }
     else if (ICSTREAM_MODE_PRODUCER == mode) {
         // 空帧数信号量, 初始化为最大空帧数
-        ret = xos_sem_create(& self->sema_producerEmptyFrames, 0, share->frameCount_InternalBuf);
+        ret = xos_sem_create(& self->sema_producerEmptyFrames, 0, share->frameCount_InternalBuf - 1);
         IC_ASSERT(XOS_OK == ret);
 
         // 远程同步信号量, 初始化为0
@@ -239,10 +241,10 @@ ICStream_Producer_fetchRemote(ICStream *self)
 {
     ICStreamFifo *q = & (self->share->fifo);
 
-    // 从内存更新read|head_index, read-only version
+    // 从内存更新read指针, read-only version
     // invalidate cache
-    xthal_dcache_region_invalidate((void *) &(q->head_index.r),
-                                    IC_DCACHELINE_ROUNDUP_SIZE(sizeof(FIFO_SIZE_T)));
+    xthal_dcache_region_invalidate((void *) &(q->head.r),
+                                    IC_DCACHELINE_ROUNDUP_SIZE(sizeof(void *)));
 
     // memory barrier: read_acquire
 #pragma flush_memory
@@ -401,9 +403,9 @@ ICStream_Producer_commitRemote(ICStream *self)
     // memory barrier: write_release
 #pragma flush_memory
 
-    // writeback dcache: write|tail_index
-    xthal_dcache_region_writeback((void *) &(q->tail_index.l),
-                                  IC_DCACHELINE_ROUNDUP_SIZE(sizeof(FIFO_SIZE_T)));
+    // writeback dcache: write指针
+    xthal_dcache_region_writeback((void *) &(q->tail.l),
+                                  IC_DCACHELINE_ROUNDUP_SIZE(sizeof(void *)));
 
     // memory barrier: write_release
 #pragma flush_memory
@@ -481,7 +483,7 @@ static void
 _Producer_dataFramesIncrement_registerPush_handler(urpc_frame* frame)
 {
     uint8_t id;
-    CLOGD("%s\n", __FUNCTION__);
+    // CLOGD("%s\n", __FUNCTION__);
 
     // 读取. 参数定义: [9] = objID
     int objID = frame->rpc.payload[9];
@@ -531,10 +533,10 @@ ICStream_Consumer_fetchRemote(ICStream *self)
 {
     ICStreamFifo *q = & (self->share->fifo);
 
-    // 从内存更新write(tail_index), read-only version
+    // 从内存更新write(tail)指针, read-only version
     // invalidate cache
-    xthal_dcache_region_invalidate((void *) &(q->tail_index.r),
-                                    IC_DCACHELINE_ROUNDUP_SIZE(sizeof(FIFO_SIZE_T)));
+    xthal_dcache_region_invalidate((void *) &(q->tail.r),
+                                    IC_DCACHELINE_ROUNDUP_SIZE(sizeof(void *)));
 
     // memory barrier: read_acquire
 #pragma flush_memory
@@ -708,9 +710,9 @@ ICStream_Consumer_commitRemote(ICStream *self)
     // data synchronization barrier: DSB()
 #pragma flush_memory
 
-    // writeback dcache: read_index
-    xthal_dcache_region_writeback((void *) &(q->head_index.l),
-                                    IC_DCACHELINE_ROUNDUP_SIZE(sizeof(FIFO_SIZE_T)));
+    // writeback dcache: read指针
+    xthal_dcache_region_writeback((void *) &(q->head.l),
+                                    IC_DCACHELINE_ROUNDUP_SIZE(sizeof(void *)));
 
     // synchronization & memory barrier: write_release.
 #pragma flush_memory
@@ -812,4 +814,33 @@ ICStream_Consumer_syncWithProducer(ICStream *self)
     IC_ASSERT(XOS_OK == ret);
 
     return IC_OK;
+}
+
+void a2c_producer_frame_release(urpc_frame *frame)
+{
+	uint32_t addr = frame->rpc.shobj.addr;
+	
+	//CLOGI("a2c_put_addr = %0x",addr);
+}
+
+void a2c_consumer_frame_release(urpc_frame *frame)
+{
+	uint32_t addr = frame->rpc.shobj.addr;
+	uint32_t frame_size = frame->rpc.shobj.size;
+	//CLOGI("a2c_put_addr = %0x frame_size =%d",addr,frame_size);
+}
+
+static urpc_handle rpc_ep_handles[] = {
+    [0] = {.desc = URPC_DESC("ep5.0"), .flag = URPC_FLAG_ASYNC, .handler = _ICStream_err_handle},
+    [1] = {.desc = URPC_DESC("ep5.1"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_emptyFramesIncrement_handler},
+    [2] = {.desc = URPC_DESC("ep5.2"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_dataFramesIncrement_registerPush_handler},
+    [3] = {.desc = URPC_DESC("ep5.3"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_dataFramesIncrement_handler},
+    [4] = {.desc = URPC_DESC("ep5.4"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_emptyFramesIncrement_registerPush_handler},
+    [5] = {.desc = URPC_DESC("ep5.5"), .flag = URPC_FLAG_ASYNC, .handler = a2c_producer_frame_release},
+    [6] = {.desc = URPC_DESC("ep5.6"), .flag = URPC_FLAG_ASYNC, .handler = a2c_consumer_frame_release},
+};
+
+void ics_stream_init(void)
+{
+
 }

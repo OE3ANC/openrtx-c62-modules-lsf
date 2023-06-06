@@ -9,9 +9,9 @@ file(
     ${LSF_ROOT_PATH}/lsf_server/src/ic_allocator.c
     ${LSF_ROOT_PATH}/lsf_server/src/rpc_server.c
     ${LSF_ROOT_PATH}/lsf_server/src/ic_service.c
+    ${LSF_ROOT_PATH}/lsf_server/src/ic_stream_producer.c
 
     ${LSF_ROOT_PATH}/ic_message/ic_message.c
-    ./ic_stream/ic_stream_producer.c
     )
 target_sources(lsf_server PRIVATE ${SRCS})
 
