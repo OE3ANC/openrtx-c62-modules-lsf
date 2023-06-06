@@ -85,15 +85,15 @@ typedef struct {
     volatile FIFO_CELL_T * w;          /// writeable version
     volatile FIFO_CELL_T * const r;    /// read-only version
     volatile FIFO_CELL_T * const l;    /// read-only version
-  } head,  ///< head
-    tail;  ///< tail
+  } __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) head,  ///< head
+                                                       tail;  ///< tail
 #else
   union {
     volatile FIFO_CELL_T * volatile w;          /// writeable version
     volatile FIFO_CELL_T * volatile const r;    /// read-only version
     volatile FIFO_CELL_T * const l;             /// non-volatile read-only version
   } __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) head,  ///< head
-    __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) tail;  ///< tail
+                                                       tail;  ///< tail
 #endif
 
 #ifdef FIFO_NO_DS
@@ -103,7 +103,7 @@ typedef struct {
     volatile FIFO_SIZE_T const r;    /// read-only version
     FIFO_SIZE_T const l;             /// non-volatile read-only version
   } __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) head_index,  ///< head index
-    __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) tail_index;  ///< tail index
+                                                       tail_index;  ///< tail index
 
   FIFO_SIZE_T index_size;  ///< index boundary.
 #endif
