@@ -17,9 +17,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include "app_trace.h"
 
 #undef xos_log_write
-#define xos_log_write(param1, param2, param3)
+#define xos_log_write(param1, param2, param3) do{(void)(param1);(void)(param2);(void)(param3);}while(0)
 
 //------------------------------------------------
 int Producer_dataFramesIncrement_async_responser_Count = 0;
@@ -429,7 +430,7 @@ _Consumer_dataFramesIncrement_push_responser(urpc_frame * frame)
     (void) frame;
 
     // 读取: 增量数据帧数. 参数定义: [0~4) = ...; [9] = objID;
-    int increment = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    // int increment = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
     int objID = frame->rpc.payload[9];
     // CLOGD("%s: %d\n", __FUNCTION__, increment);
 
@@ -711,7 +712,7 @@ _Producer_emptyFramesIncrement_push_responser(urpc_frame * frame)
     ++Producer_dataFramesIncrement_async_responser_entry;
 
     // 读取: 增量空帧数. 参数定义: [0~4) = ...; [9] = objID;
-    int increment = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    // int increment = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
     int objID = frame->rpc.payload[9];
     // CLOGD("%s: %d\n", __FUNCTION__, increment);
 

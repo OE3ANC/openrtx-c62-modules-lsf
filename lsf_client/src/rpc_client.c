@@ -30,7 +30,7 @@ static urpc_handle dummy_handles_property[] = {
 };
 
 // 预留空槽, 在register-service和建立register-remoteObj时填充
-urpc_endpoint RPC_Client_eps[] = {
+urpc_endpoint RPC_Client_eps[15] = {
         //end point 0, reserve for RPC
         {NULL, 0, URPC_DESC("ctrl_s")},
         //end point 1
@@ -69,7 +69,7 @@ RPC_Client_Start(void)
 
         CLOGD("urpc_connect retry.\n");
         // 等1秒
-        lsf_task_delay(1000);
+        lsf_task_delay(CONFIG_LSF_CONNECT_TIME_SLEEP);
     }
 
     CLOGD("urpc_accept succeed.\n");

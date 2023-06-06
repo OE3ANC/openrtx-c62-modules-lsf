@@ -8,7 +8,7 @@
 urpc_server_stub* RPC_Server_stub = NULL;
 
 // 预留空槽, 在register-service和建立register-remoteObj时填充
-urpc_endpoint RPC_Server_eps[] = {
+urpc_endpoint RPC_Server_eps[15] = {
         //end point 0, reserve for RPC
         {NULL, 0, URPC_DESC("ctrl_s")},
         //end point 1
@@ -46,7 +46,7 @@ RPC_Server_Start()
         if (URPC_SUCCESS == ret) break;
 
         CLOGD("urpc_accept retry.\n");
-        xos_thread_sleep_msec(1000);
+        xos_thread_sleep_msec(CONFIG_LSF_CONNECT_TIME_SLEEP);
     }
 
     CLOGD("urpc_accept succeed.\n");
