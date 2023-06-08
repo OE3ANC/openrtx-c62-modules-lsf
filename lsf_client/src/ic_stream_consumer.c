@@ -12,7 +12,7 @@
 
 // #include "app_trace.h"
 
-#include "hal/cache.h"
+#include "csk6_cm33/include/cache.h"
 
 #include <cmsis_gcc.h>
 
