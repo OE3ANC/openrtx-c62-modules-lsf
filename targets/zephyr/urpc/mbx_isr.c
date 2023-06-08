@@ -1,7 +1,7 @@
 #include <device.h>
 #include "mbx_isr.h"
 
-#include "hal/venus_ap.h"
+#include "csk6_cm33/include/venus_ap.h"
 #include "zephyr/irq.h"
 
 extern void Interrupt21_Handler(void);
