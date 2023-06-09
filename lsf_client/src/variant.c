@@ -258,7 +258,7 @@ int LsfVariantClass_marshal(LsfVariant *var, uint8_t *buf, size_t bufSize, size_
             type == pointer_data_ram ||
             type == pointer_dram1) {
             uint32_t aligned_start = aligned_dn((uint32_t)var->u.pointer.pAddr, CACHE_LINE_SIZE(DCACHE));
-            uint32_t aligned_end = aligned_up((uint32_t)(var->u.pointer.pAddr + size), CACHE_LINE_SIZE(DCACHE));
+            uint32_t aligned_end = aligned_up((uint32_t)(var->u.pointer.pAddr)+ size, CACHE_LINE_SIZE(DCACHE));
             IC_Sharemem_updateAndDetach((void *)aligned_start, aligned_end - aligned_start);
         }
 
@@ -371,7 +371,7 @@ int LsfVariantClass_unmarshal(LsfVariant *var, uint8_t *buf, size_t bufSize, siz
             type == pointer_data_ram ||
             type == pointer_dram1) {
             uint32_t aligned_start = aligned_dn((uint32_t)var->u.pointer.pAddr, CACHE_LINE_SIZE(DCACHE));
-            uint32_t aligned_end = aligned_up((uint32_t)(var->u.pointer.pAddr + size), CACHE_LINE_SIZE(DCACHE));
+            uint32_t aligned_end = aligned_up((uint32_t)(var->u.pointer.pAddr) + size, CACHE_LINE_SIZE(DCACHE));
             IC_Sharemem_detach((void *)aligned_start, aligned_end - aligned_start);
         }
 
