@@ -1,7 +1,7 @@
 #ifndef LSF_OS_PORT_H
 #define LSF_OS_PORT_H
 
-#include "hal/cache.h"
+#include "csk6_cm33/include/cache.h"
 
 #include "os_common.h"
 
