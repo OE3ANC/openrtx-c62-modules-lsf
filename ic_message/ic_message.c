@@ -38,14 +38,15 @@ typedef struct ic_message_inner_conn_data {
 
 static ic_message_handle_info_t handle_infos[IC_MESSAGE_ID_MAX] = {0};
 static urpc_handle ic_message_ep_handles[IC_MESSAGE_ID_MAX] = {0};
+static uint8_t ic_message_inited = 0;
 
-static void ic_message_inner_conn_msg_send(uint8_t id)
+static int32_t ic_message_inner_conn_msg_send(uint8_t id)
 {
 	ic_message_inner_conn_data_t data = {
 		.id = id,
 	};
 
-	(void)ic_message_msg_send_by_id(IC_MESSAGE_ID_INNER_CONN, IC_MESSAGE_MSG_TYPE_CMD, &data, sizeof(data));
+	return ic_message_msg_send_by_id(IC_MESSAGE_ID_INNER_CONN, IC_MESSAGE_MSG_TYPE_CMD, &data, sizeof(data));
 }
 
 static void ic_message_urpc_handler(urpc_frame *frame)
@@ -75,21 +76,27 @@ int ic_message_register_by_id(uint8_t id, ic_message_callback_t cb, void *user_d
 		return IC_MESSAGE_ERR_NOT_NULL;
 	}
 
+	if (!ic_message_inited) {
+		return IC_MESSAGE_ERR_NOT_INITED;
+	}
+
 	lsf_task_enter_critcal();
 	handle_infos[id].cb = cb;
 	handle_infos[id].id = id;
 	handle_infos[id].user_datas = user_datas;
 	lsf_task_exit_critcal();
 
-	ic_message_inner_conn_msg_send(id);
-
-	return IC_MESSAGE_ERR_NONE;
+	return ic_message_inner_conn_msg_send(id);
 }
 
 int ic_message_msg_send_by_id(uint8_t id, uint8_t type, void *msg, uint32_t len)
 {
 	urpc_frame frame[16] = { 0 };
 	int r = 0;
+
+	if (!ic_message_inited) {
+		return IC_MESSAGE_ERR_NOT_INITED;
+	}
 
 	if (id >= IC_MESSAGE_ID_MAX) {
 		return IC_MESSAGE_ERR_ID_INVALID;
@@ -147,7 +154,6 @@ static int32_t ic_message_inner_conn_cb(ic_message_handle_info_t *handle_info, i
 int ic_message_init(void)
 {
 	uint8_t i;
-	static uint8_t ic_message_inited = 0;
 
 	if (ic_message_inited) {
 		return IC_MESSAGE_ERR_INITED;
@@ -163,9 +169,6 @@ int ic_message_init(void)
 	handle_infos[IC_MESSAGE_ID_INNER_CONN].id = IC_MESSAGE_ID_INNER_CONN;
 	handle_infos[IC_MESSAGE_ID_INNER_CONN].user_datas = NULL;
 	handle_infos->remote_conn = 1;
-
-	ic_message_inited = 1;
-
 
 #if CONFIG_LSF_CLIENT
 	RPC_Client_init();
@@ -184,6 +187,8 @@ int ic_message_init(void)
 #else
 #error lsf config error
 #endif
+
+	ic_message_inited = 1;
 
 	return IC_MESSAGE_ERR_NONE;
 }
