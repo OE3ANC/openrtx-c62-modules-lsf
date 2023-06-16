@@ -35,6 +35,11 @@
 // log模块
 #include "venus_log.h"
 
+// 平台
+#include <xtensa/hal.h>
+#include <xtensa/config/core.h>
+#include "xtensa/xos.h"
+
 #include <string.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -72,6 +77,8 @@ enum pointer_type {
 // 核间内存管理
 extern IC_Allocator *g_pFreeer;
 
+// 本端内存管理
+extern XosBlockPool lsf_variantMemPool;
 //------------------------------------------------
 
 static int LsfVariant_validation_type(LsfVariant* self){
@@ -127,7 +134,8 @@ void LsfVariant_unref(LsfVariant* self)
     // 清理内部: 对端分配的内存, 由本端释放
     LsfVariant_clear(self);
     // 用户负责free
-    free(self);
+    int32_t ret = xos_block_free(&lsf_variantMemPool, self);
+    IC_ASSERT(XOS_OK == ret);
 
     return;
 }

@@ -33,6 +33,9 @@
 // 核间内存管理
 extern IC_Allocator *g_pAllocator;
 
+// 本端内存管理
+extern XosBlockPool lsf_parcelMemPool;
+
 // \------------------------------------------------------------
 // 对象实例定义
 
@@ -331,14 +334,13 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
 
         // 若property为sync模式, 此处回应对端
         if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
-            // urpc_send_async_server(RPC_Server_stub, &(parcel->frame));
-
-            // 完整marshal记录放在payload
             // CLOGD("Put u.uiVal: %d", ret);
+            // 完整marshal记录放在payload
             LsfVariant return_var;
             LsfVariant_init(&return_var);
             return_var.variant_type = type_uint;
-            return_var.u.uiVal = ret;
+            // 注意: 允许用来传指针, 32位
+            return_var.u.uiVal = (uint32_t) ret;
 
             size_t size;
             // 写入: marshal记录. payload[4-7] = value;
@@ -742,8 +744,8 @@ static void _LsfPropertyService_Set_In_handler(urpc_frame *frame)
     int property_id = index & 0xFFFF;
 
     // 分包
-    LsfPropertyParcel *parcel = (LsfPropertyParcel *) malloc(sizeof(LsfPropertyParcel));
-    IC_ASSERT(NULL != parcel);
+    LsfPropertyParcel *parcel = (LsfPropertyParcel *) xos_block_try_alloc(&lsf_parcelMemPool);
+    IC_ASSERT(XOS_NULL != parcel);
     memset(parcel, 0, sizeof(LsfPropertyParcel));
 
     int varType = frame->rpc.payload[8];
@@ -829,8 +831,8 @@ static void _LsfPropertyService_Get_In_handler(urpc_frame *frame)
     int property_id = index & 0xFFFF;
 
     // 分包
-    LsfPropertyParcel *parcel = (LsfPropertyParcel *) malloc(sizeof(LsfPropertyParcel));
-    IC_ASSERT(NULL != parcel);
+    LsfPropertyParcel *parcel = (LsfPropertyParcel *) xos_block_try_alloc(&lsf_parcelMemPool);
+    IC_ASSERT(XOS_NULL != parcel);
     memset(parcel, 0, sizeof(LsfPropertyParcel));
 
     parcel->func_id = LSF_PROPERTY_FUNC_ID_GET;
@@ -915,8 +917,8 @@ _LsfPropertyService_Notify_registerProxy_handler(urpc_frame* frame)
     int property_id = index & 0xFFFF;
 
     // 分包
-    LsfPropertyParcel *parcel = (LsfPropertyParcel *) malloc(sizeof(LsfPropertyParcel));
-    IC_ASSERT(NULL != parcel);
+    LsfPropertyParcel *parcel = (LsfPropertyParcel *) xos_block_try_alloc(&lsf_parcelMemPool);
+    IC_ASSERT(XOS_NULL != parcel);
     memset(parcel, 0, sizeof(LsfPropertyParcel));
 
     parcel->func_id = LSF_PROPERTY_FUNC_ID_NOTIFY_REGISTER;

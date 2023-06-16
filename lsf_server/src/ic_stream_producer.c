@@ -37,7 +37,7 @@ static bool _ICStream_Comm_inited = false;
 // 实例的起始和大小都必须是cacheline对齐, 以免双核对同一cacheline的相邻变量不可控读写.
 // 以0x200c0000的64k ram 作为共享内存
 
-#define ICSTREAMSHARE_OBJS_NUM 2
+#define ICSTREAMSHARE_OBJS_NUM 4
 #define ICSTREAM_OBJS_NUM ICSTREAMSHARE_OBJS_NUM
 
 __attribute__((section (".share_sram.data"), aligned(IC_MAX_DCACHE_LINESIZE)))
