@@ -91,7 +91,7 @@ typedef struct tagVARIANT {
 
 void LsfVariant_init(LsfVariant* self);
 
-// 本端使用, 不释放ic_allocator内存, ShallowFree
+// 不涉及Variant本体的释放, 只清空其内部间接内存占用
 void LsfVariant_clear(LsfVariant* self);
 
 // 用户负责 释放 整个Variant, 包含其内部间接内存占用

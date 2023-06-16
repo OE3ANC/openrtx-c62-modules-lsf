@@ -8,6 +8,8 @@
 #include "rpc_client.h"
 #include "venus_log.h"
 
+#include "app_trace.h"
+
 #include "cache.h"
 
 #include <cmsis_gcc.h>
@@ -44,7 +46,7 @@ int Producer_dataFramesIncrement_async_responser_exit = 0;
 
 static bool _ICStreamClass_inited = false;
 
-#define ICSTREAM_OBJS_NUM 2
+#define ICSTREAM_OBJS_NUM 4
 
 // 类全体对象跟踪, 用于远程会话的管理, 会话ID用于索引对象
 static ICStream *_ICStream_objs[ICSTREAM_OBJS_NUM];
@@ -292,7 +294,7 @@ ICStream_Consumer_acquireFrame(ICStream *self, void **out_frame)
 
     xos_log_write(Consumer_acquireFrame,
                   (uint32_t) nAvailDataFifoUnit/(share->out_fifoUnitCount),
-                  (uint32_t) ap_head);
+                  (uint32_t) 0);
 
     return IC_OK;
 }
