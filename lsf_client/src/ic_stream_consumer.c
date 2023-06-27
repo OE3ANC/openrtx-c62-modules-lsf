@@ -273,6 +273,7 @@ bool ICStream_Consumer_isEmpty(ICStream *self)
         // 确认是连续空间
         int availContDataFifoUnit = fifo_lused(&(share->fifo));
         __ASSERT_NO_MSG(availContDataFifoUnit >= (share->out_fifoUnitCount));
+        (void)availContDataFifoUnit;
 
         xos_log_write(Consumer_isEmpty,
                       (uint32_t) 0,
@@ -466,6 +467,7 @@ ICStream_Consumer_syncWithProducer(ICStream *self)
 
     int8_t urpc_ret = urpc_open_event_client(RPC_Client_stub, frame);
     __ASSERT(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
+    (void)urpc_ret;
 
     // 一般而言, 初始化过程, 然后再回复确认, 双方才可正式开始协作, 以免不同步
     // 但简单场景下, 暂时省略回复确认
@@ -552,6 +554,7 @@ ICStream_Producer_isFull(ICStream *self)
         // 确认是连续空间
         int nContEmptySlots = fifo_lavail(&(share->fifo));
         __ASSERT_NO_MSG(nContEmptySlots >= (share->in_fifoUnitCount));
+        (void)nContEmptySlots;
 
         xos_log_write(Producer_isFull,
                       (uint32_t) 0,
@@ -746,6 +749,7 @@ ICStream_Producer_syncWithConsumer(ICStream *self)
 
     int8_t urpc_ret = urpc_open_event_client(RPC_Client_stub, frame);
     __ASSERT(URPC_SUCCESS == urpc_ret, "ret: %d \n", urpc_ret);
+    (void)urpc_ret;
 
     // 一般而言, 初始化过程, 然后再回复确认, 双方才可正式开始协作, 以免不同步
     // 但简单场景下, 暂时省略回复确认
