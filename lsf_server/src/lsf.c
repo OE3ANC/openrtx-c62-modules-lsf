@@ -3,7 +3,6 @@
 #include "lsf_config.h"
 #include "lsf.h"
 
-// 本包
 #include "ic_common.h"
 #include "ic_service.h"
 
@@ -43,10 +42,10 @@
 
 // \------------------------------------------------------------
 // cp侧分配buf, 以0x200c0000的64k ram 作为共享内存
-// #define LSF_IC_ALLOCATOR_MEMSIZE 32bytes*N = 32/sizeof(MPOOLQ_CELL_T)个cells*N
-// #define LSF_IC_ALLOCATOR_MEMSIZE (32*100)
+// #define POOL_SIZE 32bytes*N = 32/sizeof(MPOOLQ_CELL_T)个cells*N
+#define POOL_SIZE (32*100)
 __attribute__((section (".share_sram.data"), aligned(32)))
-uint8_t poolBuf_0[LSF_IC_ALLOCATOR_MEMSIZE];
+uint8_t poolBuf_0[POOL_SIZE];
 
 IC_Allocator *g_pFreeer;
 
@@ -56,31 +55,16 @@ static IC_Allocator g_freeer;
 
 //------------------------------------------------
 // cp侧分配buf, 以0x200c0000的64k ram 作为共享内存
-// #define LSF_IC_ALLOCATOR_MEMSIZE 32bytes*N = 32/sizeof(MPOOLQ_CELL_T)个cells*N
-// #define LSF_IC_ALLOCATOR_MEMSIZE (32*100)
+// #define POOL_SIZE 32bytes*N = 32/sizeof(MPOOLQ_CELL_T)个cells*N
+// #define POOL_SIZE (32*100)
 __attribute__((section (".share_sram.data"), aligned(32)))
-uint8_t poolBuf_1[LSF_IC_ALLOCATOR_MEMSIZE];
+uint8_t poolBuf_1[POOL_SIZE];
 
 IC_Allocator *g_pAllocator;
 
 // id 1, allocator; AP-free <== CP-alloc
 #define IC_ALLOCATOR_ID_1 1
 static IC_Allocator g_allocator;
-
-//------------------------------------------------
-// 本端内存管理
-
-// block memory pool - LsfPropertyParcel
-XosBlockPool lsf_parcelMemPool;
-
-__attribute__((aligned(32)))
-static uint8_t lsf_parcelMemPool_buf[LSF_PARCEL_MEMPOOL_CAPACITY * IC_ROUNDUP_4(sizeof(LsfPropertyParcel))];
-
-// block memory pool - LsfVariant
-XosBlockPool lsf_variantMemPool;
-
-__attribute__((aligned(32)))
-static uint8_t lsf_variantMemPool_buf[LSF_VARIANT_MEMPOOL_CAPACITY * IC_ROUNDUP_4(sizeof(LsfVariant))];
 
 // \------------------------------------------------------------
 // 类静态数据和类静态方法
@@ -104,8 +88,6 @@ static bool _lsf_module_isInited = false;
 */
 int lsf_init(void)
 {
-    int32_t ret;
-
     // 已经初始化过, 则忽略后续
     if (_lsf_module_isInited) {
         return 0;
@@ -118,7 +100,7 @@ int lsf_init(void)
     g_pFreeer = IC_Allocator_ctor((void *) & g_freeer,
                                       IC_ALLOCATOR_ID_0,
                                       poolBuf_0,
-                                      LSF_IC_ALLOCATOR_MEMSIZE,
+                                      POOL_SIZE,
                                       IC_ALLOCATOR_MODE_FREE,
                                       0);
     IC_ASSERT(g_pFreeer != NULL);
@@ -126,22 +108,10 @@ int lsf_init(void)
     g_pAllocator = IC_Allocator_ctor((void *) & g_allocator,
                                       IC_ALLOCATOR_ID_1,
                                       poolBuf_1,
-                                      LSF_IC_ALLOCATOR_MEMSIZE,
+                                      POOL_SIZE,
                                       IC_ALLOCATOR_MODE_ALLOC,
                                       0);
     IC_ASSERT(g_pAllocator != NULL);
-
-    ret = xos_block_pool_init(&lsf_parcelMemPool, lsf_parcelMemPool_buf,
-                              IC_ROUNDUP_4(sizeof(LsfPropertyParcel)),
-                              LSF_PARCEL_MEMPOOL_CAPACITY,
-                              XOS_BLOCKMEM_WAIT_PRIORITY);
-    IC_ASSERT(XOS_OK == ret);
-
-    ret = xos_block_pool_init(&lsf_variantMemPool, lsf_variantMemPool_buf,
-                              IC_ROUNDUP_4(sizeof(LsfVariant)),
-                              LSF_VARIANT_MEMPOOL_CAPACITY,
-                              XOS_BLOCKMEM_WAIT_PRIORITY);
-    IC_ASSERT(XOS_OK == ret);
 
     // 其中挂接handler
     LsfPropertyService_init();
@@ -280,6 +250,7 @@ int lsf_notify(int group_id, int property_id, LsfVariant *var)
 */
 int lsf_defaultMsgProc(LsfMsg *msg)
 {
+    // CLOGD("[ScanService > LSF_MSG_PROPERTY_DISPATCH]");
 
     IC_ASSERT(NULL != msg);
 
@@ -294,9 +265,8 @@ int lsf_defaultMsgProc(LsfMsg *msg)
 
     // 不涉及Variant本体的释放, 只清空其内部间接内存占用: 对端分配的内存, 由本端释放
     LsfVariant_clear(& parcel->var_arg);
-    // 处理完, free(parcel)
-    int32_t ret = xos_block_free(&lsf_parcelMemPool, parcel);
-    IC_ASSERT(XOS_OK == ret);
+    // 处理完free(parcel)
+    free(parcel);
 
     return 0;
 }

@@ -85,8 +85,8 @@ typedef struct {
     volatile FIFO_CELL_T * w;          /// writeable version
     volatile FIFO_CELL_T * const r;    /// read-only version
     volatile FIFO_CELL_T * const l;    /// read-only version
-  } __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) head,  ///< head
-    __attribute__ ((aligned (IC_MAX_DCACHE_LINESIZE))) tail;  ///< tail
+  } head,  ///< head
+    tail;  ///< tail
 #else
   union {
     volatile FIFO_CELL_T * volatile w;          /// writeable version
