@@ -176,7 +176,7 @@ void Trace_printAll(void)
 }
 
 static void * logmem;
-static int logmem_bytes = XOS_LOG_SIZE(1000);
+static int logmem_bytes = XOS_LOG_SIZE(400);
 
 XosLog * xos_log;
 
@@ -187,7 +187,7 @@ void Trace_init(void)
 
     CLOGD("trace at: %p, bytes: %d", logmem, logmem_bytes);
 
-    xos_log_init(logmem, 1000, 1);
+    xos_log_init(logmem, 400, 1);
 
     return;
 }

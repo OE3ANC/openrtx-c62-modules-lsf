@@ -149,6 +149,7 @@ int lsf_register(int group_id, int property_id,
 
     LsfProperty *property;
 
+    int retry_cnt = 10;
     // 获取 proxy对象
     do {
         // 没找到, 返回出错? 继续查询吧
@@ -156,10 +157,14 @@ int lsf_register(int group_id, int property_id,
                                              context_type, context_param);
 
         if (IC_OK != ret) {
-            // 重试间隔, 放到config中?
             lsf_task_delay(1000);
+            retry_cnt --;
         }
-    } while (IC_OK != ret);
+    } while (IC_OK != ret && retry_cnt >= 0);
+
+    if (IC_OK != ret) {
+        return ret;
+    }
 
     // 核间属性 配置: 回调方法和运行上下文
     LsfProperty_register(property, group_id, property_id, onnotify_func);
@@ -193,7 +198,7 @@ int lsf_set(int group_id, int property_id, LsfVariant *var)
                                              0, NULL);
 
         if (IC_OK != ret) {
-            // TODO: 重试间隔, 放到config中?
+            // 重试间隔, 放到config中?
             lsf_task_delay(1000);
         }
     } while (IC_OK != ret);
@@ -250,6 +255,8 @@ int lsf_get(int group_id, int property_id, LsfVariant **out_var)
 */
 int lsf_defaultMsgProc(LsfMsg *msg)
 {
+    CLOGD("[api] %s", __FUNCTION__);
+
     IC_ASSERT(NULL != msg);
 
     if (LSF_MSG_PROPERTY_DISPATCH != msg->id) {

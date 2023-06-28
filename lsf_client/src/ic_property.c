@@ -495,7 +495,7 @@ LsfProperty* LsfProperty_new(int type)
 }
 
 // 基于已分配对象, 构造.
-// 私有, 用户只能通过"factory method"产生对象
+// 删? - 私有, 用户只能通过"factory method"产生对象
 LsfProperty* LsfProperty_ctor(LsfProperty *self, int type)
 {
     int32_t ret = 0;
@@ -583,43 +583,43 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
         frame->rpc.payload[8] = var->variant_type;
     }
 
-    // 之前的数据写入 ->
-    // synchronization & memory barrier. 期望: store
-    __DSB();
+    // TODO: barrier?
 
+    // TODO: 要用push方式?
     frame->header.eps = RPC_SERVER_EP_PROPERTY;
     frame->rpc.dst_id = 2;
     frame->rpc.src_id = 2;  // response handle id
     urpc_send_async_client(RPC_Client_stub, frame);
-
+    
     // 属性服务 检索 管理条目
     LsfPropertyItem *property_item;
     int32_t ret = LsfPropertyService_find(group_id, property_id, &property_item);
-    IC_ASSERT(IC_OK == ret);
+    if(IC_OK != ret) {
+        return ret;
+    }
     IC_ASSERT(NULL != property_item->property);
 
     // LSF_PROPERTY_FLAG_SYNC: 需等待对端; 否则返回.
     if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
-        // 等待消息队列的结果
         lsf_base_type result;
-        LsfMsg msg;
-        result = lsf_queue_receive(self->msgQ, & msg, lsf_max_delay);
-        IC_ASSERT(pdPASS == result);
+        LsfMsg return_msg = {0};
+        result = lsf_queue_receive(self->msgQ, & return_msg, lsf_max_delay);
+        IC_ASSERT(lsf_task_pass == result);
 
-        // 必然是
-        if (LSF_MSG_PROPERTY_SET_RESPONSE != msg.id) {
-            IC_ASSERT(false);
+        if (LSF_MSG_PROPERTY_SET_RESPONSE == return_msg.id) {
+            // 可能返回错误码
+            LsfVariant *out_var = (LsfVariant *) return_msg.param;
+
+            CLOGD("set response: {type: %u, value: %u}", out_var->variant_type, out_var->u.uiVal);
+            uint32_t cp_ret = out_var->u.uiVal;
+
+            free(out_var);
+
+            if (cp_ret != IC_OK) {
+                return cp_ret;
+            }
         }
 
-        // 返回值: uint类型
-        LsfVariant *out_var = (LsfVariant *) msg.param;
-
-        // CLOGD("set response: {type: %u, value: %u}", out_var->variant_type, out_var->u.uiVal);
-        uint32_t cp_ret = out_var->u.uiVal;
-
-        free(out_var);
-
-        return (int)cp_ret;
     }
 
     return IC_OK;
@@ -636,7 +636,6 @@ _LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
     // 参数检查
     IC_ASSERT(NULL != frame);
 
-    // 定址
     // 读取: property obj 索引. 参数定义: 起始0, uint32.
     uint32_t index = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
     // group id 高16位
@@ -668,7 +667,6 @@ _LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
     IC_ASSERT(IC_OK == ret);
     IC_ASSERT(NULL != property_item->property);
 
-    // LSF_PROPERTY_FLAG_SYNC: 等待中, 通知解除阻塞
     if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
         LsfMsg msg = {
             .id = LSF_MSG_PROPERTY_SET_RESPONSE,
