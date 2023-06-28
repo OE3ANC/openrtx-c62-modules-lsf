@@ -44,7 +44,7 @@ int Producer_dataFramesIncrement_async_responser_exit = 0;
 
 static bool _ICStreamClass_inited = false;
 
-#define ICSTREAM_OBJS_NUM 2
+#define ICSTREAM_OBJS_NUM 4
 
 // 类全体对象跟踪, 用于远程会话的管理, 会话ID用于索引对象
 static ICStream *_ICStream_objs[ICSTREAM_OBJS_NUM];
