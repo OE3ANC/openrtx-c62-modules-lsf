@@ -66,10 +66,6 @@ RPC_Client_Start(void)
     for(;;) {
         ret = urpc_connect(RPC_Client_stub);
         if (URPC_SUCCESS == ret) break;
-
-        CLOGD("urpc_connect retry.\n");
-        // 等1秒
-        lsf_task_delay(1000);
     }
 
     CLOGD("urpc_accept succeed.\n");
