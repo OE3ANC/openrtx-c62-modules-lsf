@@ -41,8 +41,6 @@
 
 #include "venus_ap.h"
 
-#undef FLASH_BASE
-#define FLASH_BASE IFLASH_BASE
 #define FLASH_SIZE (128 * 1024 * 1024)
 
 #define PSRAM_SIZE (8 * 1024 * 1024)
@@ -241,6 +239,9 @@ int LsfVariantClass_marshal(LsfVariant *var, uint8_t *buf, size_t bufSize, size_
         if (check_broundary(addr, size, FLASH_BASE, FLASH_SIZE)) {
             type = pointer_flash;
             addr = addr - FLASH_BASE;
+        } else if (check_broundary(addr, size, IFLASH_BASE, FLASH_SIZE)) {
+            type = pointer_flash;
+            addr = addr - IFLASH_BASE;
         } else if (check_broundary(addr, size, PSRAM_BASE, PSRAM_SIZE)) {
             type = pointer_psram;
             addr = addr - PSRAM_BASE;
