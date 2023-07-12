@@ -14,11 +14,13 @@ extern "C" {
 #define RPC_SERVER_EP_2 		(2)
 #define RPC_SERVER_EP_3 		(3)
 #define RPC_SERVER_EP_PROPERTY 	(4)
+#define RPC_SERVER_EP_FUNCTION 	(5)
 
 #define RPC_CLIENT_EP_1 		(1)
 #define RPC_CLIENT_EP_2 		(2)
 #define RPC_CLIENT_EP_3 		(3)
 #define RPC_CLIENT_EP_PROPERTY 	(4)
+#define RPC_CLIENT_EP_FUNCTION 	(5)
 
 // 声明供外部引用, 直接操作, 避免api封装
 extern urpc_client_stub* RPC_Client_stub;

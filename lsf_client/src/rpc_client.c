@@ -29,6 +29,11 @@ static urpc_handle dummy_handles_property[] = {
         {dummy_handle, URPC_FLAG_ASYNC | URPC_FLAG_RESPONSE, URPC_DESC("prop_1")},
 };
 
+static urpc_handle dummy_handles_function[] = {
+        {dummy_err_handle, URPC_FLAG_RESPONSE | URPC_FLAG_ASYNC, URPC_DESC("func_e")},
+        {dummy_handle, URPC_FLAG_ASYNC | URPC_FLAG_RESPONSE, URPC_DESC("func_1")},
+};
+
 // 预留空槽, 在register-service和建立register-remoteObj时填充
 urpc_endpoint RPC_Client_eps[] = {
         //end point 0, reserve for RPC
@@ -41,6 +46,8 @@ urpc_endpoint RPC_Client_eps[] = {
         {dummy_handles_fence, sizeof(dummy_handles_fence)/sizeof(urpc_handle), URPC_DESC("icfence")},
         //end point 4. TODO: rpc运行前, 此处NULL可行? 假参数以通过参数检查.
         {dummy_handles_property, sizeof(dummy_handles_property)/sizeof(urpc_handle), URPC_DESC("prop")},
+        //end point 5
+        {dummy_handles_function, sizeof(dummy_handles_function)/sizeof(urpc_handle), URPC_DESC("func")},
 };
 
 static urpc_cb rpc_client_cb = { RPC_Client_eps, sizeof(RPC_Client_eps)/sizeof(urpc_endpoint) };

@@ -19,6 +19,8 @@ urpc_endpoint RPC_Server_eps[] = {
         {NULL, 0, URPC_DESC("fence")},
         //end point 4
         {NULL, 0, URPC_DESC("prop")},
+        //end point 5
+        {NULL, 0, URPC_DESC("func")},
 };
 
 static urpc_cb rpc_server_cb = { RPC_Server_eps, sizeof(RPC_Server_eps)/sizeof(urpc_endpoint) };

@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 #include "lsf_property_common.h"
+#include "lsf_function_common.h"
 #include "variant.h"
 
 #include <stdint.h>
@@ -57,6 +58,16 @@ int lsf_export_properties(int group_id, LsfPropertyConfig *config_array, int con
 int lsf_register(int property_group_id, int property_id,
                  LsfProperty_OnSetFunc onset_func, LsfProperty_OnGetFunc onget_func,
                  LSF_PROPERTY_CONTEXT_TYPE context_type, void *context_param);
+
+/**
+ * @brief 导出函数定义
+ *
+ * @param module_id 模块 ID
+ * @param configs 函数定义
+ * @param config_count 函数定义数量
+ */
+void lsf_export_functions(uint32_t module_id, const LsfFunctionConfig *configs,
+                          uint32_t config_count);
 
 /**
   \brief       设置 核间属性, 同步阻塞

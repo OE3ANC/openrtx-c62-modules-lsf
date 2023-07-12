@@ -189,8 +189,6 @@ size_t LsfVariant_getMarshalSize(LsfVariant* self)
 // type放在marshal记录外部, 供外部选择位置进行mashal/unmarshal.
 int LsfVariantClass_marshal(LsfVariant *var, uint8_t *buf, size_t bufSize, size_t *outSize)
 {
-    CLOGD("[%s]", __FUNCTION__);
-
     int32_t res = VARIANT_ERROR_NO_ERROR;
 
     // Handle invalid input
