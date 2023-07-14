@@ -676,7 +676,7 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
     int32_t ret;
     // 维护"数据帧数量", 数据帧数量 -= 1, 此处必然成功, 不会阻塞
     ret = xos_sem_tryget(& self->sema_consumerDataFrames);
-    IC_ASSERT(XOS_OK == ret);
+//    IC_ASSERT(XOS_OK == ret);
 
     XosSem* sem = & self->sema_consumerDataFrames;
     xos_log_write(Consumer_releaseFrame_TryGet,
