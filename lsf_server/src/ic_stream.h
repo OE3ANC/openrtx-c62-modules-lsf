@@ -153,6 +153,9 @@ int ICStream_Consumer_syncWithProducer(ICStream *self);
 
 int ICStream_Consumer_fetchRemote(ICStream *self);
 
+// 可用sample数(总计/非连续), 按sample[c0, c1, c2...]计数
+int32_t ICStream_Consumer_availSampleCount(ICStream *self);
+
 bool ICStream_Consumer_isEmpty(ICStream *self);
 
 int ICStream_Consumer_waitFrame(ICStream *self);

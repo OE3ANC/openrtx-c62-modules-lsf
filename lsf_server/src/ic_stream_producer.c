@@ -552,6 +552,20 @@ ICStream_Consumer_fetchRemote(ICStream *self)
     return IC_OK;
 }
 
+// (非连续)可用空间的大小, 按sample[c0, c1, c2...]计数
+int32_t
+ICStream_Consumer_availSampleCount(ICStream *self)
+{
+    struct ICStreamShare *share = self->share;
+
+    // 可用总空间(非连续)的大小
+    int nAvailDataFifoUnit = fifo_len(&(share->fifo));
+
+    int32_t nAvailSampleCount = nAvailDataFifoUnit / share->fifoUnitCountPerSample;
+
+    return nAvailSampleCount;
+}
+
 bool
 ICStream_Consumer_isEmpty(ICStream *self)
 {
