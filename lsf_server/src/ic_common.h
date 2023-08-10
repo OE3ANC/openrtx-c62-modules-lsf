@@ -15,7 +15,9 @@ extern "C" {
 // 对(N)按(dcacheline size)向上取整数倍, 单位: bytes
 #define IC_DCACHELINE_ROUNDUP_SIZE(N)   (((N) + IC_MAX_DCACHE_LINESIZE-1) & -IC_MAX_DCACHE_LINESIZE)
 
+#ifndef _STRIZE
 #define _STRIZE(x) #x
+#endif
 
 #define IC_ASSERT(a) \
     if ((a) != true) { \
