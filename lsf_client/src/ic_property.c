@@ -498,8 +498,6 @@ LsfProperty* LsfProperty_new(int type)
 // 删? - 私有, 用户只能通过"factory method"产生对象
 LsfProperty* LsfProperty_ctor(LsfProperty *self, int type)
 {
-    int32_t ret = 0;
-
     CLOGD("[api] %s", __FUNCTION__);
 
     // self->ID = objID;
