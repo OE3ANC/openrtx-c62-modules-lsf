@@ -5,6 +5,11 @@ set(LIB_DIR ../../lsf_client)
 file(GLOB LIB_SRCS ${LIB_DIR}/src/*.c)
 zephyr_library_sources(${LIB_SRCS})
 
+if (CONFIG_LSF_IC_MESSAGE)
+zephyr_library_sources(../../ic_message/ic_message.c)
+target_include_directories(${ZEPHYR_CURRENT_LIBRARY} PUBLIC ../../ic_message)
+endif()
+
 target_include_directories(${ZEPHYR_CURRENT_LIBRARY} PUBLIC ${LIB_DIR}/include)
 
 # TODO: 将来要重构
