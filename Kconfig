@@ -16,6 +16,12 @@ config LSF_SERVER
 
 endchoice
 
+config LSF_IC_MESSAGE
+    bool "lsf message"
+    default y
+    help
+        lsf message
+
 config LSF_CONNECT_TIME_SLEEP
     int "lsf connect time sleep microseconds"
     default 1

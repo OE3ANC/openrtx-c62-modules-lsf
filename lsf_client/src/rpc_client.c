@@ -30,7 +30,7 @@ static urpc_handle dummy_handles_property[] = {
 };
 
 // 预留空槽, 在register-service和建立register-remoteObj时填充
-urpc_endpoint RPC_Client_eps[15] = {
+urpc_endpoint RPC_Client_eps[14] = {
         //end point 0, reserve for RPC
         {NULL, 0, URPC_DESC("ctrl_s")},
         //end point 1
