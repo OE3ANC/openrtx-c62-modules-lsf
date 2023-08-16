@@ -486,6 +486,20 @@ ICStream_Producer_fetchRemote(ICStream *self)
     return IC_OK;
 }
 
+// (非连续)可用空余的大小, 按sample[c0, c1, c2...]计数
+int32_t
+ICStream_Producer_emptySampleCount(ICStream *self)
+{
+    struct ICStreamShare *share = self->share;
+
+    // 可用总空间(非连续)的大小
+    int nAvailEmptyFifoUnit = fifo_avail(&(share->fifo));
+
+    int32_t nEmptySampleCount = nAvailEmptyFifoUnit / share->fifoUnitCountPerSample;
+
+    return nEmptySampleCount;
+}
+
 bool
 ICStream_Producer_isFull(ICStream *self)
 {
@@ -515,6 +529,30 @@ ICStream_Producer_isFull(ICStream *self)
 
     // 可用总空间少于1 frame, 则isFull成立
     return true;
+}
+
+// 运行于: app线程. 由远端经由rpc handler唤醒
+// 等待数据帧出现, 如果已经有数据帧, 则立即返回, 否则阻塞等待让出调度
+// timeOut: 必须是有效值, [1 - max_int32] 毫秒,
+int
+ICStream_Producer_waitFrame_timeOut(ICStream *self, int timeOutMs)
+{
+    BaseType_t ret;
+
+    SemaphoreHandle_t sem = self->sema_producerEmptyFrames;
+
+    // 等待"空帧数量" > 0
+    ret = xSemaphoreTake(self->sema_producerEmptyFrames, pdMS_TO_TICKS(timeOutMs));
+    // 超时返回错误码
+    if (ret != pdPASS) {
+        return IC_ERROR;
+    }
+
+    // TODO: 回复"空帧数量", releaseFrame时维护计数. 待改进.
+    ret = xSemaphoreGive(self->sema_producerEmptyFrames);
+    IC_ASSERT(pdPASS == ret);
+
+    return IC_OK;
 }
 
 // 运行于: app线程. 由远端经由rpc handler唤醒

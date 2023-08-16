@@ -110,6 +110,12 @@ int ICStream_Producer_fetchRemote(ICStream *self);
 
 bool ICStream_Producer_isFull(ICStream *self);
 
+// (非连续)可用空余的大小, 按sample[c0, c1, c2...]计数
+int32_t ICStream_Producer_emptySampleCount(ICStream *self);
+
+// timeOut: 必须是有效值, [1 - max_int32] 毫秒,
+int ICStream_Producer_waitFrame_timeOut(ICStream *self, int timeOutMs);
+
 int ICStream_Producer_waitFrame(ICStream *self);
 
 int ICStream_Producer_acquireFrame(ICStream *self, void **out_frame);
