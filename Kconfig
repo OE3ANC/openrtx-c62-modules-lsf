@@ -1,7 +1,7 @@
 
 config LSF
     bool "enable lsf"
-    default n
+    default y
     help
        lsf use or not
 choice
