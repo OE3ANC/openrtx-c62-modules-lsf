@@ -7,10 +7,10 @@ zephyr_library_sources(${LIB_SRCS})
 
 if (CONFIG_LSF_IC_MESSAGE)
 zephyr_library_sources(../../ic_message/ic_message.c)
-target_include_directories(${ZEPHYR_CURRENT_LIBRARY} PUBLIC ../../ic_message)
+zephyr_include_directories(../../ic_message)
 endif()
 
-target_include_directories(${ZEPHYR_CURRENT_LIBRARY} PUBLIC ${LIB_DIR}/include)
+zephyr_include_directories(${LIB_DIR}/include)
 
 # TODO: 将来要重构
 zephyr_library_link_libraries(freertos_shims)
