@@ -816,31 +816,31 @@ ICStream_Consumer_syncWithProducer(ICStream *self)
     return IC_OK;
 }
 
-void a2c_producer_frame_release(urpc_frame *frame)
-{
-	uint32_t addr = frame->rpc.shobj.addr;
+// void a2c_producer_frame_release(urpc_frame *frame)
+// {
+// 	uint32_t addr = frame->rpc.shobj.addr;
 	
-	//CLOGI("a2c_put_addr = %0x",addr);
-}
+// 	//CLOGI("a2c_put_addr = %0x",addr);
+// }
 
-void a2c_consumer_frame_release(urpc_frame *frame)
-{
-	uint32_t addr = frame->rpc.shobj.addr;
-	uint32_t frame_size = frame->rpc.shobj.size;
-	//CLOGI("a2c_put_addr = %0x frame_size =%d",addr,frame_size);
-}
+// void a2c_consumer_frame_release(urpc_frame *frame)
+// {
+// 	uint32_t addr = frame->rpc.shobj.addr;
+// 	uint32_t frame_size = frame->rpc.shobj.size;
+// 	//CLOGI("a2c_put_addr = %0x frame_size =%d",addr,frame_size);
+// }
 
-static urpc_handle rpc_ep_handles[] = {
-    [0] = {.desc = URPC_DESC("ep5.0"), .flag = URPC_FLAG_ASYNC, .handler = _ICStream_err_handle},
-    [1] = {.desc = URPC_DESC("ep5.1"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_emptyFramesIncrement_handler},
-    [2] = {.desc = URPC_DESC("ep5.2"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_dataFramesIncrement_registerPush_handler},
-    [3] = {.desc = URPC_DESC("ep5.3"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_dataFramesIncrement_handler},
-    [4] = {.desc = URPC_DESC("ep5.4"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_emptyFramesIncrement_registerPush_handler},
-    [5] = {.desc = URPC_DESC("ep5.5"), .flag = URPC_FLAG_ASYNC, .handler = a2c_producer_frame_release},
-    [6] = {.desc = URPC_DESC("ep5.6"), .flag = URPC_FLAG_ASYNC, .handler = a2c_consumer_frame_release},
-};
+// static urpc_handle rpc_ep_handles[] = {
+//     [0] = {.desc = URPC_DESC("ep5.0"), .flag = URPC_FLAG_ASYNC, .handler = _ICStream_err_handle},
+//     [1] = {.desc = URPC_DESC("ep5.1"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_emptyFramesIncrement_handler},
+//     [2] = {.desc = URPC_DESC("ep5.2"), .flag = URPC_FLAG_ASYNC, .handler = _Producer_dataFramesIncrement_registerPush_handler},
+//     [3] = {.desc = URPC_DESC("ep5.3"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_dataFramesIncrement_handler},
+//     [4] = {.desc = URPC_DESC("ep5.4"), .flag = URPC_FLAG_ASYNC, .handler = _Consumer_emptyFramesIncrement_registerPush_handler},
+//     [5] = {.desc = URPC_DESC("ep5.5"), .flag = URPC_FLAG_ASYNC, .handler = a2c_producer_frame_release},
+//     [6] = {.desc = URPC_DESC("ep5.6"), .flag = URPC_FLAG_ASYNC, .handler = a2c_consumer_frame_release},
+// };
 
-void ics_stream_init(void)
-{
+// void ics_stream_init(void)
+// {
 
-}
+// }
