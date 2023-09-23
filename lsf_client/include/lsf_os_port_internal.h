@@ -21,6 +21,10 @@
 typedef long lsf_base_type;
 #endif
 
+#ifndef lsf_u_base_type
+typedef unsigned long lsf_u_base_type;
+#endif
+
 #ifndef lsf_max_delay
 #define lsf_max_delay   ((uint32_t) -1)
 #endif
