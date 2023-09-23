@@ -152,8 +152,10 @@ ICStreamCreator_createObj(ICStream *addr, int objID, struct ICStreamShare *remot
         // TODO: 确认head就是完全的ring buffer, 改为base更好?
         //      如有预置数据, head更好? 绕回要处理.
         unsigned long ap_head = (unsigned long) (q->head.l) + self->share->apAddrOffset;
+        // addr: aligned
+        // size: may not aligned to cover entire range
         dcache_invalidate_range(ap_head,
-                                ap_head + q->size);
+                                ap_head + IC_DCACHELINE_ROUNDUP_SIZE(q->size));
 
         // 数据帧数信号量, 初始化0
         // TODO: 参数uxMaxCount足够大即可, 暂定1000, 不实际等于流的最大帧数.
@@ -313,10 +315,18 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
 
     // 本端放弃该数据帧所有权, 已用帧的数据区交给producer, 从本端cache invalidate.
     // 以避免, 当对端产生数据时, 本端cache意外flush到共享内存.
-    // TODO: 单帧数据区起止/大小非cacheline对齐的影响?
     // TODO: 区别dma和cpu写入, 仅当cpu写入才需要. 用户自己做吧
-    dcache_invalidate_range(ap_head,
-                            ap_head + share->out_fifoUnitCount);
+
+    // addr: may not aligned to cache line
+    unsigned long aligned_head = (unsigned long) IC_DCACHELINE_ROUNDDOWN(ap_head);
+    // size: may not aligned to cover entire range
+    unsigned long aligned_size = share->out_fifoUnitCount;
+    if (ap_head != aligned_head) {
+        aligned_size += ap_head - aligned_head;
+    }
+    aligned_size = IC_DCACHELINE_ROUNDUP_SIZE(aligned_size);
+    dcache_invalidate_range(aligned_head,
+                            aligned_head + aligned_size);
 
     // 空帧 记录
     _emptyFrame = (uint32_t) q->head.l;
@@ -632,10 +642,18 @@ ICStream_Producer_releaseFrame(ICStream *self, void *in_frame)
     IC_ASSERT(in_frame == (void *)ap_tail); // that they do own!!!
 
     // writeback dcache: 新帧的数据, 就是write指针所指. 单位: bytes
-    // TODO: 区别dma和cpu写入, 仅当cpu写入才需要.
     // TODO: 每个单帧刷出, 似乎比较粗暴, 待改进.
-    dcache_clean_range(ap_tail,
-                       ap_tail + share->in_fifoUnitCount);
+
+    // addr: may not aligned to cache line
+    unsigned long aligned_tail = (unsigned long) IC_DCACHELINE_ROUNDDOWN(ap_tail);
+    // size: may not aligned to cover entire range
+    unsigned long aligned_size = share->in_fifoUnitCount;
+    if (ap_tail != aligned_tail) {
+        aligned_size += ap_tail - aligned_tail;
+    }
+    aligned_size = IC_DCACHELINE_ROUNDUP_SIZE(aligned_size);
+    dcache_clean_range(aligned_tail,
+                       aligned_tail + aligned_size);
 
     int requestedUnits = share->fifoUnitCountPerFrame;
     fifo_swallow_slots (q, requestedUnits);
