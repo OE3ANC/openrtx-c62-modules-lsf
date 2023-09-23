@@ -102,6 +102,13 @@ ICStream *ICStreamCreator_createObj(ICStream *addr, int objID, struct ICStreamSh
 
 int ICStream_dtor(ICStream *self);
 
+// 从本端detach, 不再使用. 但并不析构, 后续复用.
+int ICStream_detach(ICStream *self);
+
+// re-config, 更新config, 只改变传输参数, 其余不变.
+// 约定: 参数: 有效的ICStream
+int ICStream_reconfig(ICStream *self);
+
 // Producer: 按frame------------------------------------------------------------
 
 int ICStream_Producer_syncWithConsumer(ICStream *self);
