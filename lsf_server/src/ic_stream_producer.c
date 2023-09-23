@@ -234,6 +234,110 @@ ICStream_dtor(ICStream *self)
     return IC_OK;
 }
 
+// detach: 用户不再使用. 但并不析构, 保持urpc连接, 后续复用.
+int ICStream_detach(ICStream *self)
+{
+    int32_t ret;
+
+    if (ICSTREAM_MODE_PRODUCER == self->mode) {
+        // 数据区不需要invalidate
+
+        // 控制区不需要invalidate
+
+        // 异步用法: 数据帧数 信号量不同步. 但仍尽量复位至预期值 = 最大空帧数,
+        // 可能有异步并发+1. 不确定 frameCount_InternalBuf 次.
+        // TODO: 如果之前 信号量 已经 > 最大空帧数, 则未做动作. 应该降至 = 最大空帧数.
+        //       或者, 在sem_put时, 增加_max.
+        do {
+            ret = xos_sem_put_max(& self->sema_producerEmptyFrames,
+                                  self->share->frameCount_InternalBuf);
+        } while (ret == XOS_OK);
+    }
+    else if (ICSTREAM_MODE_CONSUMER == self->mode) {
+        ICStreamFifo *q = & self->share->fifo;
+
+        // 本端先放弃所有数据帧所有权, 后续接到对端通知时, 直接读取就是最新值
+        // base: 完全的ring buffer.
+        xthal_dcache_region_invalidate((void *) q->base, q->size);
+
+        CLOGD("[ICStream_detach]: sem = %d",
+              xos_sem_test(& self->sema_consumerDataFrames));
+        // 控制区不需要invalidate
+
+        // memory barrier: write_release
+#pragma flush_memory
+
+        // 异步用法: 数据帧数 信号量不同步. 但仍尽量复位至预期值 = 0,
+        // 可能有异步并发+1. 不确定 frameCount_InternalBuf 次.
+        do {
+            ret = xos_sem_tryget(& self->sema_consumerDataFrames);
+        } while (ret == XOS_OK);
+    }
+
+    return 0;
+}
+
+// re-config, 只改变传输参数, 其余不变
+// 约定: 参数: 有效的ICStream
+int ICStream_reconfig(ICStream *self, ICStream_Config *config,
+                      void *pcmBuffer, int pcmBufferLen)
+{
+    // TODO: ringbuf必须为frame整数倍? 参数检查?
+
+    struct ICStreamShare *share = self->share;
+
+    int fifoUnitCount = pcmBufferLen / sizeof(uint8_t);
+    fifo_init(&(share->fifo), (uint8_t *) pcmBuffer, fifoUnitCount);
+
+    share->cellSize = config->cellSize;
+    share->channelCount = config->channelCount;
+
+    share->sampleCountPerFrame = config->sampleCountPerFrame;
+    share->frameCount_InternalBuf = config->frameCount_InternalBuf;
+
+    share->frameCount_In = config->frameCount_In;
+    share->frameCount_Out = config->frameCount_Out;
+
+    share->in_sampleCount = share->frameCount_In * share->sampleCountPerFrame;
+    share->out_sampleCount = share->frameCount_Out * share->sampleCountPerFrame;
+
+    share->fifoUnitCountPerSample = share->channelCount * share->cellSize / sizeof(uint8_t);
+    share->fifoUnitCountPerFrame = share->sampleCountPerFrame * share->fifoUnitCountPerSample;
+
+    share->in_fifoUnitCount = share->in_sampleCount * share->fifoUnitCountPerSample;
+    share->out_fifoUnitCount = share->out_sampleCount * share->fifoUnitCountPerSample;
+
+    // ICStreamShare刷入共享内存
+    xthal_dcache_region_writeback(share, sizeof(struct ICStreamShare));
+
+    // synchronization barrier, 确保先写入.
+#pragma flush_memory
+
+    //\------------------------------------------------------------
+    // 远程对象机制
+
+    int32_t ret;
+
+    if (ICSTREAM_MODE_CONSUMER == self->mode) {
+        ICStreamFifo *q = & share->fifo;
+
+        // 本端先放弃所有数据帧所有权, 后续接到对端通知时, 直接读取就是最新值
+        // base: 完全的ring buffer.
+        xthal_dcache_region_invalidate((void *) q->base, q->size);
+
+        // data sync
+#pragma flush_memory
+    }
+    else if (ICSTREAM_MODE_PRODUCER == self->mode) {
+        // nothing to do
+    }
+
+    return 0;
+}
+
+//------------------------------------------------
+// producer模式: 实现
+
 int
 ICStream_Producer_fetchRemote(ICStream *self)
 {
@@ -369,6 +473,7 @@ ICStream_Producer_releaseFrame(ICStream *self, void *in_frame)
     IC_ASSERT(in_frame == q->tail.l); // l that they do own!!!
 
     // writeback dcache: 新帧的数据, 就是write指针所指. 单位: bytes
+    // 单帧数据区起止/大小非cacheline对齐的影响: xthal已经内部处理cache line对齐.
     // TODO: 区别dma和cpu写入, 仅当cpu写入才需要.
     // TODO: 每个单帧刷出, 似乎比较粗暴, 待改进.
     xthal_dcache_region_writeback((void *) q->tail.l,
@@ -676,7 +781,7 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
 
     // 本端放弃该数据帧所有权, 已用帧的数据区交给producer, 从本端cache invalidate.
     // 以避免, 当对端产生数据时, 本端cache意外flush到共享内存.
-    // TODO: 单帧数据区起止/大小非cacheline对齐的影响?
+    // 单帧数据区起止/大小非cacheline对齐的影响: xthal已经内部处理cache line对齐.
     // TODO: 区别dma和cpu写入, 仅当cpu写入才需要. 用户自己做吧
     xthal_dcache_region_invalidate((void *) q->head.l,
                                     share->out_fifoUnitCount);
@@ -688,7 +793,8 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
     fifo_drop(q, share->fifoUnitCountPerFrame);
 
     int32_t ret;
-    // 维护"数据帧数量", 数据帧数量 -= 1, 此处必然成功, 不会阻塞
+    // 维护"数据帧数量", 数据帧数量 -= 1
+    // 异步用法下, 信号量与实际'数据帧数量'不一致. 可能无法-1.
     ret = xos_sem_tryget(& self->sema_consumerDataFrames);
 //    IC_ASSERT(XOS_OK == ret);
 
