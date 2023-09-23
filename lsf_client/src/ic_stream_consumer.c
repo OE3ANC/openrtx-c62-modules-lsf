@@ -547,20 +547,20 @@ ICStream_Producer_isFull(ICStream *self)
 int
 ICStream_Producer_waitFrame_timeOut(ICStream *self, int timeOutMs)
 {
-    BaseType_t ret;
+    lsf_base_type ret;
 
     SemaphoreHandle_t sem = self->sema_producerEmptyFrames;
 
     // 等待"空帧数量" > 0
-    ret = xSemaphoreTake(self->sema_producerEmptyFrames, pdMS_TO_TICKS(timeOutMs));
+    ret = lsf_sem_take(self->sema_producerEmptyFrames, pdMS_TO_TICKS(timeOutMs));
     // 超时返回错误码
-    if (ret != pdPASS) {
+    if (ret != lsf_task_pass) {
         return IC_ERROR;
     }
 
     // TODO: 回复"空帧数量", releaseFrame时维护计数. 待改进.
-    ret = xSemaphoreGive(self->sema_producerEmptyFrames);
-    IC_ASSERT(pdPASS == ret);
+    ret = lsf_sem_give(self->sema_producerEmptyFrames);
+    IC_ASSERT(lsf_task_pass == ret);
 
     return IC_OK;
 }
