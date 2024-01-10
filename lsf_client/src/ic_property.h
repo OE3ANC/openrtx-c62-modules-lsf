@@ -39,9 +39,6 @@ typedef struct tagLsfProperty {
     int type;
 
     LsfProperty_OnSetFunc on_notify;
-
-    lsf_queue_t msgQ;
-
 } LsfProperty;
 
 typedef enum {

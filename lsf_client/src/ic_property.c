@@ -480,6 +480,31 @@ static void _LsfPropertyService_Notify_push_responser(urpc_frame * frame)
 
 // Property类 ------------------------------------------------
 
+// lazy init and get thread local storage msgQ for set/get sync
+static inline
+QueueHandle_t LsfProperty_getTLSmsgQ(void)
+{
+    void* sync_msgQ;
+
+    // Read the value stored in index of the calling task's thread local storage array
+    sync_msgQ = pvTaskGetThreadLocalStoragePointer(NULL, LSF_PROPERTY_TLS_INDEX);
+
+    if (sync_msgQ == NULL) {
+        // set/get同步用的msgQ, thread唯一
+        // TODO: 销毁放哪里?
+        sync_msgQ = xQueueCreate(1 , sizeof(LsfMsg));
+        IC_ASSERT(NULL != sync_msgQ);
+
+        // memory barrier: write-release. 暂用: full system, any-any = 15
+        __DSB();
+
+        // Store the msgQ to index of the calling task's thread local storage array
+        vTaskSetThreadLocalStoragePointer(NULL, LSF_PROPERTY_TLS_INDEX, (void*) sync_msgQ);
+    }
+
+    return sync_msgQ;
+}
+
 // 分配/新建对象实例
 LsfProperty* LsfProperty_new(int type)
 {
@@ -503,8 +528,6 @@ LsfProperty* LsfProperty_ctor(LsfProperty *self, int type)
     // self->ID = objID;
     self->type = type;
 
-    self->msgQ = lsf_queue_create(1 , sizeof(LsfMsg));
-    IC_ASSERT(NULL != self->msgQ);
 
     return self;
 }
@@ -538,19 +561,16 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
     CLOGD("[api] %s", __FUNCTION__);
 
     // 通知对端: _LsfPropertyService_Set_In_handler, ep_property
-    // property marshal记录 的结构基于约定: 0-3, 索引; 4-7, marshal记录; 8, type
+
+    // set payload 格式约定: 0-3, transaction; 4-7, marshal记录; 8-9, remote+var_type
+
+    QueueHandle_t sync_msgQ = LsfProperty_getTLSmsgQ();
+    uint32_t transaction = (uint32_t) sync_msgQ;
 
     urpc_frame buf;
     urpc_frame *frame = &buf;
 
-    uint32_t remote = 0;
-    // group id 高16位
-    remote |= (uint32_t)(group_id) << 16;
-    // property id 低16位
-    remote |= property_id;
-
-    // 写入: property obj ID. 参数定义: 起始0, uint32.
-    write_u32((uint8_t *)(& (frame->rpc.payload[0])), remote);
+    write_u32((uint8_t *)(& (frame->rpc.payload[0])), transaction);
 
     if (var->variant_type == type_uint) {
         // 完整marshal记录放在payload
@@ -560,7 +580,6 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
                                 (uint8_t *)(& (frame->rpc.payload[4])), 4, &size);
 
         // 写入: marshal记录: type.
-        frame->rpc.payload[8] = type_uint;
     }
     else if (var->variant_type == type_membuf || var->variant_type == type_pointer) {
         size_t varMarshalSize = LsfVariant_getMarshalSize(var);
@@ -577,16 +596,22 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
 
         // 写入: marshal记录. payload[4-7] = pShareBlock;
         write_u32((uint8_t *)(& (frame->rpc.payload[4])), (uint32_t)pShareBlock);
+
         // 写入: marshal记录: type.
-        frame->rpc.payload[8] = var->variant_type;
     }
 
-    // TODO: barrier?
+    // payload[8-9] = remote + var_type
+    write_u16((uint8_t*)(&(frame->rpc.payload[8])),
+              REMOTE_AND_VARTYPE_U16(group_id, property_id, var->variant_type));
 
-    // TODO: 要用push方式?
     frame->header.eps = RPC_SERVER_EP_PROPERTY;
     frame->rpc.dst_id = 2;
     frame->rpc.src_id = 2;  // response handle id
+
+    // 之前的数据写入 ->
+    // synchronization & memory barrier. 期望: store
+    __DSB();
+
     urpc_send_async_client(RPC_Client_stub, frame);
     
     // 属性服务 检索 管理条目
@@ -601,7 +626,7 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
     if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
         lsf_base_type result;
         LsfMsg return_msg = {0};
-        result = lsf_queue_receive(self->msgQ, & return_msg, lsf_max_delay);
+        result = lsf_queue_receive(sync_msgQ, & return_msg, lsf_max_delay);
         IC_ASSERT(lsf_task_pass == result);
 
         if (LSF_MSG_PROPERTY_SET_RESPONSE == return_msg.id) {
@@ -634,18 +659,22 @@ _LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
     // 参数检查
     IC_ASSERT(NULL != frame);
 
-    // 读取: property obj 索引. 参数定义: 起始0, uint32.
-    uint32_t index = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
-    // group id 高16位
-    int group_id = index >> 16;
-    // property id 低16位
-    int property_id = index & 0xFFFF;
+    // set responser payload 格式约定: 0-3, transaction; 4-7, marshal记录; 8-9, remote+var_type
+
+    QueueHandle_t sync_msgQ = (QueueHandle_t) read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+
+    // 定址
+    uint16_t remote_and_vartype_u16 = read_u16((uint8_t *)(& (frame->rpc.payload[8])));
+    // group id
+    int group_id = REMOTE_GROUP_ID(remote_and_vartype_u16);
+    // property id
+    int property_id = REMOTE_PROPERTY_ID(remote_and_vartype_u16);
 
     LsfVariant *new_var = (LsfVariant *) malloc(sizeof(LsfVariant));
     IC_ASSERT(NULL != new_var);
     memset(new_var, 0, sizeof(LsfVariant));
 
-    int varType = frame->rpc.payload[8];
+    int varType = REMOTE_VARTYPE(remote_and_vartype_u16);
 
     // unmarshal: type单独
     new_var->variant_type = varType;
@@ -670,7 +699,7 @@ _LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
             .id = LSF_MSG_PROPERTY_SET_RESPONSE,
             .param = (uint32_t) new_var,
         };
-        lsf_base_type os_ret = lsf_queue_send_to_back(property_item->property->msgQ, & msg , 0);
+        lsf_base_type os_ret = lsf_queue_send_to_back(sync_msgQ, & msg , 0);
         IC_ASSERT(lsf_task_pass == os_ret);
     }
 
@@ -683,30 +712,36 @@ int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant
     CLOGD("[api] %s", __FUNCTION__);
 
     // 通知对端: _LsfPropertyService_Get_In_handler, ep_property
-    // property marshal记录 的结构基于约定: 0-3, 索引;
+
+    // get payload 格式约定: 0-3, transaction; 4-7, NA.; 8-9, remote+var_type
+
+    QueueHandle_t sync_msgQ = LsfProperty_getTLSmsgQ();
+    uint32_t transaction = (uint32_t) sync_msgQ;
 
     urpc_frame buf;
     urpc_frame *frame = &buf;
 
-    uint32_t remote = 0;
-    // group id 高16位
-    remote |= (uint32_t)(group_id) << 16;
-    // property id 低16位
-    remote |= property_id;
+    write_u32((uint8_t *)(& (frame->rpc.payload[0])), transaction);
 
-    // 写入: property obj ID. 参数定义: 起始0, uint32.
-    write_u32((uint8_t *)(& (frame->rpc.payload[0])), remote);
+    // payload[8-9] = remote + var_type (NA.)
+    write_u16((uint8_t*)(&(frame->rpc.payload[8])),
+              REMOTE_AND_VARTYPE_U16(group_id, property_id, 0));
 
     // TODO: 要用push方式?
     frame->header.eps = RPC_SERVER_EP_PROPERTY;
     frame->rpc.dst_id = 3;  // _LsfPropertyService_Get_In_handler
     frame->rpc.src_id = 3;  // _LsfPropertyService_Get_Async_Responser
+
+    // 之前的数据写入 ->
+    // synchronization & memory barrier. 期望: store
+    __DSB();
+
     urpc_send_async_client(RPC_Client_stub, frame);
 
     // 等待消息队列的结果
     lsf_base_type result;
     LsfMsg msg;
-    result = lsf_queue_receive(self->msgQ, & msg, lsf_max_delay);
+    result = lsf_queue_receive(sync_msgQ, & msg, lsf_max_delay);
     IC_ASSERT(lsf_task_pass == result);
 
     if (LSF_MSG_PROPERTY_GET_RESPONSE == msg.id) {
@@ -729,21 +764,23 @@ _LsfPropertyService_Get_Async_Responser(urpc_frame * frame)
     // 参数检查
     IC_ASSERT(NULL != frame);
 
-    // property marshal记录 的结构基于约定: 0-3, 索引; 4-7, get回的Variant
+    // get responser 格式约定: 0-3, transaction; 4-7, get回的Variant; 8-9, remote+var_type
+
+    QueueHandle_t sync_msgQ = (QueueHandle_t) read_u32((uint8_t *)(& (frame->rpc.payload[0])));
 
     // 分包
-    // 读取: property obj 索引. 参数定义: 起始0, uint32.
-    uint32_t index = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
-    // group id 高16位
-    int group_id = index >> 16;
-    // property id 低16位
-    int property_id = index & 0xFFFF;
+    // 定址
+    uint16_t remote_and_vartype_u16 = read_u16((uint8_t *)(& (frame->rpc.payload[8])));
+    // group id
+    int group_id = REMOTE_GROUP_ID(remote_and_vartype_u16);
+    // property id
+    int property_id = REMOTE_PROPERTY_ID(remote_and_vartype_u16);
 
     LsfVariant *new_var = (LsfVariant *) malloc(sizeof(LsfVariant));
     IC_ASSERT(NULL != new_var);
     memset(new_var, 0, sizeof(LsfVariant));
 
-    int varType = frame->rpc.payload[8];
+    int varType = REMOTE_VARTYPE(remote_and_vartype_u16);
 
     // unmarshal: type单独
     new_var->variant_type = varType;
@@ -778,7 +815,7 @@ _LsfPropertyService_Get_Async_Responser(urpc_frame * frame)
         .id = LSF_MSG_PROPERTY_GET_RESPONSE,
         .param = (uint32_t) new_var,
     };
-    lsf_base_type os_ret = lsf_queue_send_to_back(property_item->property->msgQ, & msg , 0);
+    lsf_base_type os_ret = lsf_queue_send_to_back(sync_msgQ, & msg , 0);
     IC_ASSERT(lsf_task_pass == os_ret);
 
     return;

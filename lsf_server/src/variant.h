@@ -56,15 +56,16 @@ extern "C" {
 #define UI_MAX  0xffffffff
 #define UI_MIN  0
 
+// should be <= 15 to be fixed into 4 bits of comm payload
 typedef enum {
-    type_unknown  = 0x0,
-    type_ubyte    = (0x1 << 1),
-    type_byte     = (0x1 << 2),
-    type_ushort   = (0x1 << 3),
-    type_short    = (0x1 << 4),
-    type_uint     = (0x1 << 5),
-    type_membuf   = (0x1 << 6),
-    type_pointer  = (0x1 << 7),
+    type_unknown  = 0,
+    type_ubyte,
+    type_byte,
+    type_ushort,
+    type_short,
+    type_uint,
+    type_membuf,
+    type_pointer,
 } variant_type_t;
 
 typedef struct tagVARIANT {
