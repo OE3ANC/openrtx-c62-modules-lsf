@@ -346,8 +346,12 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
                                     (uint8_t *)(& (parcel->frame.rpc.payload[4])), 4, &size);
             // CLOGD("LsfVariantClass_marshal size: %u", size);
 
-            // 写入: marshal记录: type.
-            parcel->frame.rpc.payload[8] = type_uint;
+            // 复用收到的rpc frame, 用于后续async模式回应. part 2: variant type
+            uint16_t remote_and_vartype_u16 = read_u16((uint8_t *)(& (parcel->frame.rpc.payload[8])));
+            remote_and_vartype_u16 = REMOTE_PATCH_VARTYPE_U16(remote_and_vartype_u16, type_uint);
+            // payload[8-9] = remote + var_type
+            write_u16((uint8_t*)(&(parcel->frame.rpc.payload[8])), remote_and_vartype_u16);
+
             // 之前的数据写入 ->
             // synchronization & memory barrier. 期望: store
 #pragma flush_memory
@@ -374,9 +378,6 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
             // 写入: marshal记录. payload[4-7] = value;
             LsfVariantClass_marshal(var,
                                     (uint8_t *)(& (parcel->frame.rpc.payload[4])), 4, &size);
-
-            // 写入: marshal记录: type.
-            parcel->frame.rpc.payload[8] = type_uint;
         }
         else if (var->variant_type == type_membuf || var->variant_type == type_pointer) {
             size_t varMarshalSize = LsfVariant_getMarshalSize(var);
@@ -393,9 +394,13 @@ int LsfPropertyService_execute(LsfPropertyItem *property_item, LsfPropertyParcel
 
             // 写入: marshal记录. payload[4-7] = pShareBlock;
             write_u32((uint8_t *)(& (parcel->frame.rpc.payload[4])), (uint32_t)pShareBlock);
-            // 写入: marshal记录: type.
-            parcel->frame.rpc.payload[8] = var->variant_type;
         }
+
+        // 复用收到的rpc frame, 用于后续async模式回应. part 2: variant type
+        uint16_t remote_and_vartype_u16 = read_u16((uint8_t *)(& (parcel->frame.rpc.payload[8])));
+        remote_and_vartype_u16 = REMOTE_PATCH_VARTYPE_U16(remote_and_vartype_u16, var->variant_type);
+        // payload[8-9] = remote + var_type
+        write_u16((uint8_t*)(&(parcel->frame.rpc.payload[8])), remote_and_vartype_u16);
 
         // 之前的数据写入 ->
         // synchronization & memory barrier. 期望: store
@@ -732,21 +737,20 @@ static void _LsfPropertyService_Set_In_handler(urpc_frame *frame)
 
     IC_ASSERT(NULL != frame);
 
-    // property marshal记录 的结构基于约定: 0-3, 索引; 4-7, set参数Variant
+    // set payload 格式约定: 0-3, transaction; 4-7, set参数Variant; 8-9, remote+var_type
 
-    // 读取: property obj 索引. 参数定义: 起始0, uint32.
-    uint32_t index = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
-    // group id 高16位
-    int group_id = index >> 16;
-    // property id 低16位
-    int property_id = index & 0xFFFF;
+    uint16_t remote_and_vartype_u16 = read_u16((uint8_t *)(& (frame->rpc.payload[8])));
+    // group id
+    int group_id = REMOTE_GROUP_ID(remote_and_vartype_u16);
+    // property id
+    int property_id = REMOTE_PROPERTY_ID(remote_and_vartype_u16);
 
     // 分包
     LsfPropertyParcel *parcel = (LsfPropertyParcel *) malloc(sizeof(LsfPropertyParcel));
     IC_ASSERT(NULL != parcel);
     memset(parcel, 0, sizeof(LsfPropertyParcel));
 
-    int varType = frame->rpc.payload[8];
+    int varType = REMOTE_VARTYPE(remote_and_vartype_u16);
 
     // unmarshal: type单独
     parcel->var_arg.variant_type = varType;
@@ -794,7 +798,7 @@ static void _LsfPropertyService_Set_In_handler(urpc_frame *frame)
     frame->rpc.dst_id = frame->rpc.src_id;
     frame->rpc.src_id = id;
 
-    // 记录rpc frame, 用于后续async模式回应
+    // 复用收到的rpc frame, 用于后续async模式回应. part 1: transaction, remote
     parcel->frame = *frame;
 
     // 若property为async模式, 此处回应对端, 不等到实际onSet完毕.
@@ -819,14 +823,13 @@ static void _LsfPropertyService_Get_In_handler(urpc_frame *frame)
 
     IC_ASSERT(NULL != frame);
 
-    // property marshal记录 的结构基于约定: 0-3, 索引;
+    // get payload 格式约定: 0-3, transaction; 4-7, NA.; 8-9, remote+var_type
 
-    // 读取: property obj 索引. 参数定义: 起始0, uint32.
-    uint32_t index = read_u32((uint8_t *)(& (frame->rpc.payload[0])));
-    // group id 高16位
-    int group_id = index >> 16;
-    // property id 低16位
-    int property_id = index & 0xFFFF;
+    uint16_t remote_and_vartype_u16 = read_u16((uint8_t *)(& (frame->rpc.payload[8])));
+    // group id
+    int group_id = REMOTE_GROUP_ID(remote_and_vartype_u16);
+    // property id
+    int property_id = REMOTE_PROPERTY_ID(remote_and_vartype_u16);
 
     // 分包
     LsfPropertyParcel *parcel = (LsfPropertyParcel *) malloc(sizeof(LsfPropertyParcel));
@@ -856,18 +859,8 @@ static void _LsfPropertyService_Get_In_handler(urpc_frame *frame)
     frame->rpc.dst_id = frame->rpc.src_id;
     frame->rpc.src_id = id;
 
-    // 记录rpc frame, 用于后续async模式回应
+    // 复用收到的rpc frame, 用于后续async模式回应. part 1: transaction, remote
     parcel->frame = *frame;
-
-    uint32_t remote = 0;
-    // group id 高16位
-    remote |= (uint32_t)(group_id) << 16;
-    // property id 低16位
-    remote |= property_id;
-
-    // get回应->part1: 目标对象
-    // 写入: property obj ID. 参数定义: 起始0, uint32.
-    write_u32((uint8_t *)(& (parcel->frame.rpc.payload[0])), remote);
 
     // 投递
     LsfPropertyService_dispatch(property_item, parcel);
