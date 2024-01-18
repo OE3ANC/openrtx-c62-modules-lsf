@@ -17,3 +17,9 @@
 
 #define lsf_task_enter_critcal() taskENTER_CRITICAL()
 #define lsf_task_exit_critcal() taskEXIT_CRITICAL()
+
+#define lsf_task_set_thread_local_storage_pointer(task, index, pointer) \
+	vTaskSetThreadLocalStoragePointer(task, index, pointer)
+
+#define lsf_task_get_thread_local_storage_pointer(task, index) \
+	pvTaskGetThreadLocalStoragePointer(task, index)

@@ -482,24 +482,24 @@ static void _LsfPropertyService_Notify_push_responser(urpc_frame * frame)
 
 // lazy init and get thread local storage msgQ for set/get sync
 static inline
-QueueHandle_t LsfProperty_getTLSmsgQ(void)
+lsf_queue_t LsfProperty_getTLSmsgQ(void)
 {
     void* sync_msgQ;
 
     // Read the value stored in index of the calling task's thread local storage array
-    sync_msgQ = pvTaskGetThreadLocalStoragePointer(NULL, LSF_PROPERTY_TLS_INDEX);
+    sync_msgQ = lsf_task_get_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX);
 
     if (sync_msgQ == NULL) {
         // set/get同步用的msgQ, thread唯一
         // TODO: 销毁放哪里?
-        sync_msgQ = xQueueCreate(1 , sizeof(LsfMsg));
+        sync_msgQ = lsf_queue_create(1 , sizeof(LsfMsg));
         IC_ASSERT(NULL != sync_msgQ);
 
         // memory barrier: write-release. 暂用: full system, any-any = 15
         __DSB();
 
         // Store the msgQ to index of the calling task's thread local storage array
-        vTaskSetThreadLocalStoragePointer(NULL, LSF_PROPERTY_TLS_INDEX, (void*) sync_msgQ);
+        lsf_task_set_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX, (void*) sync_msgQ);
     }
 
     return sync_msgQ;
@@ -564,7 +564,7 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
 
     // set payload 格式约定: 0-3, transaction; 4-7, marshal记录; 8-9, remote+var_type
 
-    QueueHandle_t sync_msgQ = LsfProperty_getTLSmsgQ();
+    lsf_queue_t sync_msgQ = LsfProperty_getTLSmsgQ();
     uint32_t transaction = (uint32_t) sync_msgQ;
 
     urpc_frame buf;
@@ -661,7 +661,7 @@ _LsfPropertyService_Set_Async_Responser(urpc_frame * frame)
 
     // set responser payload 格式约定: 0-3, transaction; 4-7, marshal记录; 8-9, remote+var_type
 
-    QueueHandle_t sync_msgQ = (QueueHandle_t) read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    lsf_queue_t sync_msgQ = (lsf_queue_t) read_u32((uint8_t *)(& (frame->rpc.payload[0])));
 
     // 定址
     uint16_t remote_and_vartype_u16 = read_u16((uint8_t *)(& (frame->rpc.payload[8])));
@@ -715,7 +715,7 @@ int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant
 
     // get payload 格式约定: 0-3, transaction; 4-7, NA.; 8-9, remote+var_type
 
-    QueueHandle_t sync_msgQ = LsfProperty_getTLSmsgQ();
+    lsf_queue_t sync_msgQ = LsfProperty_getTLSmsgQ();
     uint32_t transaction = (uint32_t) sync_msgQ;
 
     urpc_frame buf;
@@ -766,7 +766,7 @@ _LsfPropertyService_Get_Async_Responser(urpc_frame * frame)
 
     // get responser 格式约定: 0-3, transaction; 4-7, get回的Variant; 8-9, remote+var_type
 
-    QueueHandle_t sync_msgQ = (QueueHandle_t) read_u32((uint8_t *)(& (frame->rpc.payload[0])));
+    lsf_queue_t sync_msgQ = (lsf_queue_t) read_u32((uint8_t *)(& (frame->rpc.payload[0])));
 
     // 分包
     // 定址
