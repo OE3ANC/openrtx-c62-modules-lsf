@@ -482,27 +482,30 @@ static void _LsfPropertyService_Notify_push_responser(urpc_frame * frame)
 
 // lazy init and get thread local storage msgQ for set/get sync
 static inline
-lsf_queue_t LsfProperty_getTLSmsgQ(void)
+lsf_queue_t LsfProperty_createTLSmsgQ(void)
 {
     void* sync_msgQ;
 
-    // Read the value stored in index of the calling task's thread local storage array
-    sync_msgQ = lsf_task_get_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX);
+    sync_msgQ = lsf_queue_create(1 , sizeof(LsfMsg));
 
-    if (sync_msgQ == NULL) {
-        // set/get同步用的msgQ, thread唯一
-        // TODO: 销毁放哪里?
-        sync_msgQ = lsf_queue_create(1 , sizeof(LsfMsg));
-        IC_ASSERT(NULL != sync_msgQ);
+    __DSB();
 
-        // memory barrier: write-release. 暂用: full system, any-any = 15
-        __DSB();
-
-        // Store the msgQ to index of the calling task's thread local storage array
-        lsf_task_set_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX, (void*) sync_msgQ);
-    }
+    lsf_task_set_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX, (void*) sync_msgQ);
 
     return sync_msgQ;
+}
+
+static inline
+void LsfProperty_deleteTLSmsgQ(void)
+{
+    void* sync_msgQ;
+
+    sync_msgQ = lsf_task_get_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX);
+
+    if (sync_msgQ != NULL) {
+        lsf_queue_delete(sync_msgQ);
+        lsf_task_set_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX, NULL);
+    }
 }
 
 // 分配/新建对象实例
@@ -558,13 +561,14 @@ int LsfProperty_dtor(LsfProperty *self)
 // 在task上下文中被调用
 int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant *var)
 {
+    int ret;
     CLOGD("[api] %s", __FUNCTION__);
 
     // 通知对端: _LsfPropertyService_Set_In_handler, ep_property
 
     // set payload 格式约定: 0-3, transaction; 4-7, marshal记录; 8-9, remote+var_type
 
-    lsf_queue_t sync_msgQ = LsfProperty_getTLSmsgQ();
+    lsf_queue_t sync_msgQ = LsfProperty_createTLSmsgQ();
     uint32_t transaction = (uint32_t) sync_msgQ;
 
     urpc_frame buf;
@@ -616,9 +620,9 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
 
     // 属性服务 检索 管理条目
     LsfPropertyItem *property_item;
-    int32_t ret = LsfPropertyService_find(group_id, property_id, &property_item);
+    ret = LsfPropertyService_find(group_id, property_id, &property_item);
     if(IC_OK != ret) {
-        return ret;
+        goto exit;
     }
     IC_ASSERT(NULL != property_item->property);
 
@@ -639,13 +643,18 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
             free(out_var);
 
             if (cp_ret != IC_OK) {
-                return cp_ret;
+                ret = cp_ret;
+                goto exit;
             }
         }
 
     }
 
-    return IC_OK;
+    ret = IC_OK;
+
+exit:
+    LsfProperty_deleteTLSmsgQ();
+    return ret;
 }
 
 // Notify对端的async response handler, ap<-cp
@@ -715,7 +724,7 @@ int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant
 
     // get payload 格式约定: 0-3, transaction; 4-7, NA.; 8-9, remote+var_type
 
-    lsf_queue_t sync_msgQ = LsfProperty_getTLSmsgQ();
+    lsf_queue_t sync_msgQ = LsfProperty_createTLSmsgQ();
     uint32_t transaction = (uint32_t) sync_msgQ;
 
     urpc_frame buf;
@@ -749,6 +758,8 @@ int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant
 
         *out_var = (LsfVariant *) msg.param;
     }
+
+    LsfProperty_deleteTLSmsgQ();
 
     return IC_OK;
 }
