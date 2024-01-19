@@ -505,6 +505,19 @@ lsf_queue_t LsfProperty_getTLSmsgQ(void)
     return sync_msgQ;
 }
 
+static inline
+void LsfProperty_deleteTLSmsgQ(void)
+{
+    void* sync_msgQ;
+
+    sync_msgQ = lsf_task_get_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX);
+
+    if (sync_msgQ != NULL) {
+        lsf_queue_delete(sync_msgQ);
+        lsf_task_set_thread_local_storage_pointer(NULL, LSF_PROPERTY_TLS_INDEX, NULL);
+    }
+}
+
 // 分配/新建对象实例
 LsfProperty* LsfProperty_new(int type)
 {
@@ -558,6 +571,7 @@ int LsfProperty_dtor(LsfProperty *self)
 // 在task上下文中被调用
 int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant *var)
 {
+    int ret;
     CLOGD("[api] %s", __FUNCTION__);
 
     // 通知对端: _LsfPropertyService_Set_In_handler, ep_property
@@ -616,9 +630,9 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
 
     // 属性服务 检索 管理条目
     LsfPropertyItem *property_item;
-    int32_t ret = LsfPropertyService_find(group_id, property_id, &property_item);
+    ret = LsfPropertyService_find(group_id, property_id, &property_item);
     if(IC_OK != ret) {
-        return ret;
+        goto exit;
     }
     IC_ASSERT(NULL != property_item->property);
 
@@ -639,13 +653,18 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
             free(out_var);
 
             if (cp_ret != IC_OK) {
-                return cp_ret;
+                ret = cp_ret;
+                goto exit;
             }
         }
 
     }
 
-    return IC_OK;
+    ret = IC_OK;
+
+exit:
+    LsfProperty_deleteTLSmsgQ();
+    return ret;
 }
 
 // Notify对端的async response handler, ap<-cp
@@ -749,6 +768,8 @@ int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant
 
         *out_var = (LsfVariant *) msg.param;
     }
+
+    LsfProperty_deleteTLSmsgQ();
 
     return IC_OK;
 }
