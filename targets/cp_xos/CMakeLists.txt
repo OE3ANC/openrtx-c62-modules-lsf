@@ -5,10 +5,10 @@ file(GLOB SRCS ../../lsf_server/src/*.c)
 target_sources(lsf_server PRIVATE ${SRCS})
 target_include_directories(lsf_server PUBLIC ../../lsf_server/src)
 
-if (CONFIG_LSF_IC_MESSAGE)
+# if (CONFIG_LSF_IC_MESSAGE)
     target_sources(lsf_server PRIVATE ../../ic_message/ic_message.c)
     target_include_directories(lsf_server PUBLIC ../../ic_message)
-endif()
+# endif()
 
 target_link_libraries(lsf_server PUBLIC urpc dbg)
 

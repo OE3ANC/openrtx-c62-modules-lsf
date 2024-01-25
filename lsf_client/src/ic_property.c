@@ -833,7 +833,7 @@ _LsfPropertyService_Notify_registerProxy_Responser(urpc_frame * frame)
 // proxy property: 在task(约定?)上下文中被调用, ->onNotify()
 int LsfProperty_notify(LsfProperty *self, int property_id, LsfVariant *var)
 {
-    CLOGD("[api] %s", __FUNCTION__);
+    // CLOGD("[api] %s", __FUNCTION__);
 
     // onGet方法
     if (self->on_notify != NULL) {

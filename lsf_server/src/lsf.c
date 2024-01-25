@@ -220,7 +220,7 @@ int lsf_get(int group_id, int property_id, LsfVariant **out_var)
 
 int lsf_notify(int group_id, int property_id, LsfVariant *var)
 {
-    CLOGD("%s\n", __FUNCTION__);
+    // CLOGD("%s\n", __FUNCTION__);
 
     // TODO: 合法性检查
     int ret;

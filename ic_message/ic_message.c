@@ -2,6 +2,11 @@
 #include "urpc_api.h"
 #include <string.h>
 
+#define CONFIG_LSF_SERVER	1
+#define CONFIG_LSF_IC_MESSAGE_EP_ID	5
+
+#define CONFIG_LSF_OS_XOS	1
+
 #if CONFIG_LSF_CLIENT
 #include "rpc_client.h"
 #include "ic_proxy.h"
@@ -174,17 +179,17 @@ int ic_message_init(void)
 	RPC_Client_eps[CONFIG_LSF_IC_MESSAGE_EP_ID].handles = ic_message_ep_handles;
 	RPC_Client_eps[CONFIG_LSF_IC_MESSAGE_EP_ID].handles_cnt = ARRSIZE(ic_message_ep_handles);
 
-	RPC_Client_init();
-	IC_Proxy_init();
-	RPC_Client_Start();
+	// RPC_Client_init();
+	// IC_Proxy_init();
+	// RPC_Client_Start();
 
 #elif CONFIG_LSF_SERVER
 	RPC_Server_eps[CONFIG_LSF_IC_MESSAGE_EP_ID].handles = ic_message_ep_handles;
 	RPC_Server_eps[CONFIG_LSF_IC_MESSAGE_EP_ID].handles_cnt = ARRSIZE(ic_message_ep_handles);
 
-	RPC_Server_init();
-	RPC_Server_Start();
-	IC_Service_init();
+	// RPC_Server_init();
+	// RPC_Server_Start();
+	// IC_Service_init();
 #else
 #error lsf config error
 #endif

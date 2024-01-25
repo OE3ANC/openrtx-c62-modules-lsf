@@ -620,7 +620,7 @@ int
 LsfProperty_notify(LsfProperty *self, int group_id, int property_id,
                    LsfVariant *var)
 {
-    CLOGD("[api] %s", __FUNCTION__);
+    // CLOGD("[api] %s", __FUNCTION__);
 
     // push的方式发出server端通知, 对端已经注册push服务.
 
