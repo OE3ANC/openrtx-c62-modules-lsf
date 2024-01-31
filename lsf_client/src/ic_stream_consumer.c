@@ -243,7 +243,19 @@ int ICStream_reconfig(ICStream *self)
             difference++;
         }
     }
-    // else consumer: nothing to do
+    else if (ICSTREAM_MODE_CONSUMER == self->mode) {
+        lsf_base_type ret;
+
+        lsf_u_base_type redisue = lsf_sem_get_count(self->sema_consumerDataFrames);
+
+        int difference = self->share->frameCount_InternalBuf - (int)redisue;
+
+        while (difference < 0) {
+            ret = lsf_sem_take(self->sema_consumerDataFrames, 0);
+            IC_ASSERT(ret == lsf_task_pass);
+            difference++;
+        }
+    }
 
     return 0;
 }
