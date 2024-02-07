@@ -151,13 +151,9 @@ static int32_t ic_message_inner_conn_cb(ic_message_handle_info_t *handle_info, i
 	return 0;
 }
 
-int ic_message_init(void)
+void _ic_message_init_handlers(void)
 {
 	uint8_t i;
-
-	if (ic_message_inited) {
-		return IC_MESSAGE_ERR_INITED;
-	}
 
 	for (i = 0; i < IC_MESSAGE_ID_MAX; i++) {
 		ic_message_ep_handles[i].flag = URPC_FLAG_ASYNC;
@@ -173,20 +169,30 @@ int ic_message_init(void)
 #if CONFIG_LSF_CLIENT
 	RPC_Client_eps[CONFIG_LSF_IC_MESSAGE_EP_ID].handles = ic_message_ep_handles;
 	RPC_Client_eps[CONFIG_LSF_IC_MESSAGE_EP_ID].handles_cnt = ARRSIZE(ic_message_ep_handles);
-
-	RPC_Client_init();
-	IC_Proxy_init();
-	RPC_Client_Start();
-
 #elif CONFIG_LSF_SERVER
 	RPC_Server_eps[CONFIG_LSF_IC_MESSAGE_EP_ID].handles = ic_message_ep_handles;
 	RPC_Server_eps[CONFIG_LSF_IC_MESSAGE_EP_ID].handles_cnt = ARRSIZE(ic_message_ep_handles);
+#else
+#error lsf config error
+#endif
+}
 
+int ic_message_init(void)
+{
+	if (ic_message_inited) {
+		return IC_MESSAGE_ERR_INITED;
+	}
+
+	_ic_message_init_handlers();
+
+#if CONFIG_LSF_CLIENT
+	RPC_Client_init();
+	IC_Proxy_init();
+	RPC_Client_Start();
+#elif CONFIG_LSF_SERVER
 	RPC_Server_init();
 	RPC_Server_Start();
 	IC_Service_init();
-#else
-#error lsf config error
 #endif
 
 	ic_message_inited = 1;
