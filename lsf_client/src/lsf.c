@@ -8,6 +8,7 @@
 #include "ic_common.h"
 #include "ic_property.h"
 #include "ic_allocator.h"
+#include "ic_message.h"
 
 // 其他模块
 #include "ic_proxy.h"
@@ -91,6 +92,8 @@ int lsf_init(void)
 
     // 其中挂接handler
     LsfPropertyService_init();
+
+    ic_message_init();
 
     return LSF_SUCCESS;
 }
