@@ -152,19 +152,26 @@ ICStreamCreator_createObj(ICStream *addr, int objID, struct ICStreamShare *remot
         // TODO: 确认head就是完全的ring buffer, 改为base更好?
         //      如有预置数据, head更好? 绕回要处理.
         unsigned long ap_head = (unsigned long) (q->head.l) + self->share->apAddrOffset;
+        // addr: aligned
+        // size: may not aligned to cover entire range
         dcache_invalidate_range(ap_head,
-                                ap_head + q->size);
+                                ap_head + IC_DCACHELINE_ROUNDUP_SIZE(q->size));
 
         // 数据帧数信号量, 初始化0
-        // TODO: 参数uxMaxCount足够大即可, 暂定1000, 不实际等于流的最大帧数.
-        self->sema_consumerDataFrames = lsf_sem_create_counting(1000, 0);
+        // 参数uxMaxCount == 实际最大帧数, 内存占用正比于此.
+        // TODO: 考虑到re-config可能出现的最大帧数, 取可能的最大数.
+        // 注意: 若改成binary可避免此耦合, 但binary不支持同步用法. 老旧代码兼容性考虑. 暂不动.
+        self->sema_consumerDataFrames = lsf_sem_create_counting(self->share->frameCount_InternalBuf,
+                                                                0);
         IC_ASSERT(NULL != self->sema_consumerDataFrames);
     }
     else if (ICSTREAM_MODE_PRODUCER == mode) {
         // 空帧数信号量, 初始化为最大空帧数
-        // TODO: 参数uxMaxCount足够大即可, 暂定1000, 不实际等于流的最大帧数.
-        self->sema_producerEmptyFrames = lsf_sem_create_counting(1000,
-                                        self->share->frameCount_InternalBuf);
+        // 参数uxMaxCount == 实际最大帧数, 内存占用正比于此.
+        // TODO: 考虑到re-config可能出现的最大帧数, 取可能的最大数.
+        // 注意: 若改成binary可避免此耦合, 但binary不支持同步用法. 老旧代码兼容性考虑. 暂不动.
+        self->sema_producerEmptyFrames = lsf_sem_create_counting(self->share->frameCount_InternalBuf,
+                                                                 self->share->frameCount_InternalBuf);
         IC_ASSERT(NULL != self->sema_producerEmptyFrames);
     }
 
@@ -177,6 +184,72 @@ ICStream_dtor(ICStream *self)
 {
     return IC_OK;
 }
+
+// 从本端detach, 不再使用. 但并不析构, 后续复用.
+int ICStream_detach(ICStream *self)
+{
+    lsf_base_type ret;
+
+    // 异步用法: 信号量不同步. 但仍尽量复位至预期值, 可能有异步并发+1.
+    if (ICSTREAM_MODE_PRODUCER == self->mode) {
+        // 大约 frameCount_InternalBuf 次.
+        do {
+            ret = lsf_sem_give(self->sema_producerEmptyFrames);
+        } while (ret == lsf_task_pass);
+    }
+    else if (ICSTREAM_MODE_CONSUMER == self->mode) {
+        // 大约 frameCount_InternalBuf 次.
+        do {
+            ret = lsf_sem_take(self->sema_consumerDataFrames, 0);
+        } while (ret == lsf_task_pass);
+    }
+
+    // 数据帧已经invalidate
+
+    // 控制区invalidate
+    // arm: 可能write back; invalidate cache
+    dcache_invalidate_range((unsigned long) self->share,
+                            ((unsigned long) self->share) \
+                            + IC_DCACHELINE_ROUNDUP_SIZE(sizeof(struct ICStreamShare)));
+
+    // synchronization & memory barrier: write_release. full system, any-any = 15
+    // TODO: 因为不确定dcache invalidate算load还是store, 保险起见. any-any.
+    __DSB();
+
+    return 0;
+}
+
+// re-config, 更新config, 只改变传输参数, 其余不变.
+// 约定: 参数: 有效的ICStream
+int ICStream_reconfig(ICStream *self)
+{
+    // 重新调整信号量 == 帧数
+    if (ICSTREAM_MODE_PRODUCER == self->mode) {
+        lsf_base_type ret;
+
+        lsf_u_base_type redisue = lsf_sem_get_count(self->sema_producerEmptyFrames);
+
+        int difference = self->share->frameCount_InternalBuf - (int)redisue;
+
+        while (difference > 0) {
+            ret = lsf_sem_give(self->sema_producerEmptyFrames);
+            IC_ASSERT(ret == lsf_task_pass);
+            difference--;
+        }
+
+        while (difference < 0) {
+            ret = lsf_sem_take(self->sema_producerEmptyFrames, 0);
+            IC_ASSERT(ret == lsf_task_pass);
+            difference++;
+        }
+    }
+    // else consumer: nothing to do
+
+    return 0;
+}
+
+//------------------------------------------------
+// consumer模式: 实现
 
 int
 ICStream_Consumer_fetchRemote(ICStream *self)
@@ -313,10 +386,18 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
 
     // 本端放弃该数据帧所有权, 已用帧的数据区交给producer, 从本端cache invalidate.
     // 以避免, 当对端产生数据时, 本端cache意外flush到共享内存.
-    // TODO: 单帧数据区起止/大小非cacheline对齐的影响?
     // TODO: 区别dma和cpu写入, 仅当cpu写入才需要. 用户自己做吧
-    dcache_invalidate_range(ap_head,
-                            ap_head + share->out_fifoUnitCount);
+
+    // addr: may not aligned to cache line
+    unsigned long aligned_head = (unsigned long) IC_DCACHELINE_ROUNDDOWN(ap_head);
+    // size: may not aligned to cover entire range
+    unsigned long aligned_size = share->out_fifoUnitCount;
+    if (ap_head != aligned_head) {
+        aligned_size += ap_head - aligned_head;
+    }
+    aligned_size = IC_DCACHELINE_ROUNDUP_SIZE(aligned_size);
+    dcache_invalidate_range(aligned_head,
+                            aligned_head + aligned_size);
 
     // 空帧 记录
     _emptyFrame = (uint32_t) q->head.l;
@@ -328,9 +409,10 @@ ICStream_Consumer_releaseFrame(ICStream *self, void *in_frame)
     fifo_drop(q, share->fifoUnitCountPerFrame);
 
     lsf_base_type ret;
-    // 维护"数据帧数量", 数据帧数量 -= 1, 此处必然成功, 不会阻塞
+    // 维护"数据帧数量", 数据帧数量 -= 1.
+    // 异步用法下, 信号量与实际'数据帧数量'不一致. 可能无法-1.
     ret = lsf_sem_take(self->sema_consumerDataFrames, 0);
-    IC_ASSERT(lsf_task_pass == ret);
+    // IC_ASSERT(lsf_task_pass == ret);
 
     lsf_sem_t sem = self->sema_consumerDataFrames;
     xos_log_write(Consumer_releaseFrame_TryGet,
@@ -486,6 +568,20 @@ ICStream_Producer_fetchRemote(ICStream *self)
     return IC_OK;
 }
 
+// (非连续)可用空余的大小, 按sample[c0, c1, c2...]计数
+int32_t
+ICStream_Producer_emptySampleCount(ICStream *self)
+{
+    struct ICStreamShare *share = self->share;
+
+    // 可用总空间(非连续)的大小
+    int nAvailEmptyFifoUnit = fifo_avail(&(share->fifo));
+
+    int32_t nEmptySampleCount = nAvailEmptyFifoUnit / share->fifoUnitCountPerSample;
+
+    return nEmptySampleCount;
+}
+
 bool
 ICStream_Producer_isFull(ICStream *self)
 {
@@ -519,6 +615,33 @@ ICStream_Producer_isFull(ICStream *self)
 
 // 运行于: app线程. 由远端经由rpc handler唤醒
 // 等待数据帧出现, 如果已经有数据帧, 则立即返回, 否则阻塞等待让出调度
+// timeOut: 必须是有效值, [1 - max_int32] 毫秒,
+int
+ICStream_Producer_waitFrame_timeOut(ICStream *self, int timeOutMs)
+{
+    lsf_base_type ret;
+
+    SemaphoreHandle_t sem = self->sema_producerEmptyFrames;
+
+    // 等待"空帧数量" > 0
+    ret = lsf_sem_take(self->sema_producerEmptyFrames, pdMS_TO_TICKS(timeOutMs));
+    // 超时返回错误码
+    if (ret != lsf_task_pass) {
+        return IC_ERROR;
+    }
+
+    // 同步用法下, 回复"空帧数量", releaseFrame时维护计数.
+    // 异步用法下, 信号量与实际"空帧数量"不同步, 逻辑上不需要.
+    //      可能超过新建semaphore的uxMaxCount, 从而+1失败.
+    //      预期+1不必然成功, 取消assert.
+    ret = lsf_sem_give(self->sema_producerEmptyFrames);
+    // IC_ASSERT(lsf_task_pass == ret);
+
+    return IC_OK;
+}
+
+// 运行于: app线程. 由远端经由rpc handler唤醒
+// 等待数据帧出现, 如果已经有数据帧, 则立即返回, 否则阻塞等待让出调度
 int
 ICStream_Producer_waitFrame(ICStream *self)
 {
@@ -536,9 +659,12 @@ ICStream_Producer_waitFrame(ICStream *self)
              (uint32_t) sem,
              (uint32_t) lsf_sem_get_count(sem));
 
-    // TODO: 回复"空帧数量", releaseFrame时维护计数. 待改进.
+    // 同步用法下, 回复"空帧数量", releaseFrame时维护计数.
+    // 异步用法下, 信号量与实际"空帧数量"不同步, 逻辑上不需要.
+    //      可能超过新建semaphore的uxMaxCount, 从而+1失败.
+    //      预期+1不必然成功, 取消assert.
     ret = lsf_sem_give(self->sema_producerEmptyFrames);
-    IC_ASSERT(lsf_task_pass == ret);
+    // IC_ASSERT(lsf_task_pass == ret);
 
     xos_log_write(Producer_waitFrame_Give,
                  (uint32_t) sem,
@@ -594,23 +720,32 @@ ICStream_Producer_releaseFrame(ICStream *self, void *in_frame)
     IC_ASSERT(in_frame == (void *)ap_tail); // that they do own!!!
 
     // writeback dcache: 新帧的数据, 就是write指针所指. 单位: bytes
-    // TODO: 区别dma和cpu写入, 仅当cpu写入才需要.
     // TODO: 每个单帧刷出, 似乎比较粗暴, 待改进.
-    dcache_clean_range(ap_tail,
-                       ap_tail + share->in_fifoUnitCount);
+
+    // addr: may not aligned to cache line
+    unsigned long aligned_tail = (unsigned long) IC_DCACHELINE_ROUNDDOWN(ap_tail);
+    // size: may not aligned to cover entire range
+    unsigned long aligned_size = share->in_fifoUnitCount;
+    if (ap_tail != aligned_tail) {
+        aligned_size += ap_tail - aligned_tail;
+    }
+    aligned_size = IC_DCACHELINE_ROUNDUP_SIZE(aligned_size);
+    dcache_clean_range(aligned_tail,
+                       aligned_tail + aligned_size);
 
     int requestedUnits = share->fifoUnitCountPerFrame;
     fifo_swallow_slots (q, requestedUnits);
 
     lsf_base_type ret;
-    // 维护"空帧数量", 空帧数量 -= 1, 此处必然成功, 不会阻塞
-    ret = lsf_sem_take(self->sema_producerEmptyFrames, lsf_max_delay);
+    // 维护"空帧数量", 空帧数量 -= 1
+    // 异步用法下, 信号量与实际'数据帧数量'不一致. 可能无法-1.
+    ret = lsf_sem_take(self->sema_producerEmptyFrames, 0);
 
     xos_log_write(Producer_releaseFrame_Take,
          (uint32_t) sem,
          (uint32_t) lsf_sem_get_count(sem));
 
-    IC_ASSERT(lsf_task_pass == ret);
+    // IC_ASSERT(lsf_task_pass == ret);
 
     ++ICStream_Producer_releaseFrame_exit;
 
@@ -717,6 +852,9 @@ _Producer_emptyFramesIncrement_push_responser(urpc_frame * frame)
 
     lsf_base_type ret;
     // 唤醒"空帧数量信号量"
+    // 异步用法下, 信号量与实际"空帧数量"不同步, 逻辑上不需要.
+    //      可能超过新建semaphore的uxMaxCount, 从而+1失败.
+    //      预期+1不必然成功, 取消assert.
     ret = lsf_sem_give(_ICStream_objs[objID]->sema_producerEmptyFrames);
 
     lsf_sem_t sem = _ICStream_objs[objID]->sema_producerEmptyFrames;
@@ -725,7 +863,7 @@ _Producer_emptyFramesIncrement_push_responser(urpc_frame * frame)
              (uint32_t) lsf_sem_get_count(sem));
 
     // 非mutex, holder不同也通过.
-    IC_ASSERT(lsf_task_pass == ret);
+    // IC_ASSERT(lsf_task_pass == ret);
 
     ++Producer_emptyFramesIncrement_push_responser_Count;
 
