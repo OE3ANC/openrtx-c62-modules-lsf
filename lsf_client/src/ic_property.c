@@ -601,8 +601,10 @@ int LsfProperty_set(LsfProperty *self, int group_id, int property_id, LsfVariant
     if ((property_item->flag & LSF_PROPERTY_FLAG_SYNCMODE_MSK) == LSF_PROPERTY_FLAG_SYNC) {
         lsf_base_type result;
         LsfMsg return_msg = {0};
-        result = lsf_queue_receive(self->msgQ, & return_msg, lsf_max_delay);
-        IC_ASSERT(lsf_task_pass == result);
+        result = lsf_queue_receive(self->msgQ, & return_msg, pdMS_TO_TICKS(100));
+        if (result != lsf_task_pass) {
+            return IC_ERROR;
+        }
 
         if (LSF_MSG_PROPERTY_SET_RESPONSE == return_msg.id) {
             // 可能返回错误码
@@ -706,8 +708,10 @@ int LsfProperty_get(LsfProperty *self, int group_id, int property_id, LsfVariant
     // 等待消息队列的结果
     lsf_base_type result;
     LsfMsg msg;
-    result = lsf_queue_receive(self->msgQ, & msg, lsf_max_delay);
-    IC_ASSERT(lsf_task_pass == result);
+    result = lsf_queue_receive(self->msgQ, & msg, pdMS_TO_TICKS(100));
+    if (result != lsf_task_pass) {
+        return IC_ERROR;
+    }
 
     if (LSF_MSG_PROPERTY_GET_RESPONSE == msg.id) {
         // 可能返回错误码
