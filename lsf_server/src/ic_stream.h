@@ -132,6 +132,14 @@ ICStream *ICStream_ctor(void *addr, ICStream_Config *config, int objID,
 
 int ICStream_dtor(ICStream *self);
 
+// detach: 用户不再使用. 但并不析构, 保持urpc连接, 后续复用.
+int ICStream_detach(ICStream *self);
+
+// re-config, 只改变传输参数, 其余不变
+// 约定: 参数: 有效的ICStream
+int ICStream_reconfig(ICStream *self, ICStream_Config *config,
+                      void *pcmBuffer, int pcmBufferLen);
+
 // Producer: 按frame------------------------------------------------------------
 int ICStream_Producer_syncWithConsumer(ICStream *self);
 

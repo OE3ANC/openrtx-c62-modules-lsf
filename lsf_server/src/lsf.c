@@ -75,6 +75,8 @@ static bool _lsf_module_isInited = false;
 
 // \------------------------------------------------------------
 
+extern void _ic_message_init_handlers(void);
+
 // \------------------------------------------------------------
 // 实现
 // TODO: 所有函数加assert
@@ -115,6 +117,8 @@ int lsf_init(void)
 
     // 其中挂接handler
     LsfPropertyService_init();
+
+    _ic_message_init_handlers();
 
     return LSF_SUCCESS;
 }
