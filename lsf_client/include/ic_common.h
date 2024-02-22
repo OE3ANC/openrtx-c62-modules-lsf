@@ -12,6 +12,9 @@ extern "C" {
 // 取两个核dcache_linesize的最大值. hifi4: XCHAL_DCACHE_LINESIZE = 32. arm: 32.
 #define IC_MAX_DCACHE_LINESIZE 32
 
+// 对(N)按(dcacheline size)向下对齐
+#define IC_DCACHELINE_ROUNDDOWN(N)   ((uintptr_t)N & ~(IC_MAX_DCACHE_LINESIZE - 1))
+
 // 对(N)按(dcacheline size)向上取整数倍, 单位: bytes
 #define IC_DCACHELINE_ROUNDUP_SIZE(N)   (((N) + IC_MAX_DCACHE_LINESIZE-1) & -IC_MAX_DCACHE_LINESIZE)
 
