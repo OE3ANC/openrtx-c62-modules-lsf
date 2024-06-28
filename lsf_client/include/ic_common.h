@@ -17,13 +17,13 @@ extern "C" {
 
 #define _STRIZE(x) #x
 
-#define IC_ASSERT(a, ...) \
-    if ((a) != true) { \
-        CLOGD("IC_ASSERT: %s: " _STRIZE(a) "\n", __FUNCTION__); \
-        __VA_OPT__(CLOGD(__VA_ARGS__);) \
-        while(1); \
-    }
-
+// #define IC_ASSERT(a, ...) \
+//     if ((a) != true) { \
+//         CLOGE("IC_ASSERT: %s: " _STRIZE(a) "\n", __FUNCTION__); \
+//         __VA_OPT__(CLOGD(__VA_ARGS__);) \
+//         while(1); \
+//     }
+#define IC_ASSERT(a, ...)  __ASSERT(a,__VA_ARGS__)
 enum {
     /*! No Error */
     IC_OK                                           =  0,
